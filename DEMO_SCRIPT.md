@@ -9,9 +9,9 @@ five judging criteria (Reusability, Responsible AI & Governance, AI-to-ROI, MVP 
    break the demo. To run live: `LLM_MODE=live` with `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL_FAST/REASON/GUARD`
    in `.env`. With no network at all: `LLM_MODE=mock`.
 2. Open `http://127.0.0.1:8000/console`, click **Reset demo**, role **Processor**, autonomy **L2**.
-   The header badge should read `REPLAY` (or `LIVE` / `MOCK`). The reset also replays the last 24 hours in the
+   The mode label in the header should read `Replay` (or `Live` / `Mock`). The reset also replays the last 24 hours in the
    background (about 5 s), so the dashboard opens on a full day.
-3. Browser at 1440 px or wider; zoom 100%. For a projector, toggle **Presentation mode** (monitor icon).
+3. Browser at 1440 px or wider; zoom 100%. For a projector, toggle **Presentation mode** (monitor icon). The light or dark theme (sun / moon icon) is independent of it.
 4. Fallback: if anything stalls, the tiny **▶** button at the right end of the console header replays the whole path
    A → B → C by itself, with captions.
 5. New requests keep arriving at random (about one every 40 s), and the inbox ticker shows each one. Pause the feed
@@ -23,7 +23,7 @@ five judging criteria (Reusability, Responsible AI & Governance, AI-to-ROI, MVP 
 |---|---|---|---|
 | 0:00 | Landing `/` | Scroll hero → problem strip | "IRDAI says one hour for a cashless decision. Six in ten patients wait six to forty-eight. GoldenHour is a governed agent desk built to hit the hour, with a human in charge of every denial." |
 | 0:20 | Landing | Point at the pipeline and guardrails grid | "Six agents, one fixed decision policy, eight controls you will see working." Click **Open the console**. |
-| 0:30 | Inbox | Point at the sun-dials, the live ticker, the 3 hero cases | "Every request has a 60-minute clock that fills gold, then turns coral if breached. Requests keep arriving: each lands as New, and seconds later the agents pick it up. A few an hour run on the live model, the rest on the simulator." |
+| 0:30 | Inbox | Point at the sun-dials, the live ticker, the 3 hero cases | "Every request has a 60-minute clock that fills gold, then turns red if breached. Requests keep arriving: each lands as New, and seconds later the agents pick it up. A few an hour run on the live model, the rest on the simulator." |
 | 0:40 | Case A `PA-1001` | Click **Process** | Trace streams in: "Intake redacts patient data before any model sees it, screens for injection, extracts the case. Policy calls tools for the policy and claim history. Then the rule engine, not the model, does the money." |
 | 1:05 | Case A decision card | Point at waterfall + ledger | "Room rent is ₹8,000 against a ₹5,000 cap: ₹9,000 deducted, cited to Sec 4.2. The summary is from the model, and it is checked: any rupee figure not in the rule results is rejected." |
 | 1:15 | Case A document | Toggle **What the model saw** | "Black bars for a human, tokens for the model. Names, phone, Aadhaar, policy number never leave the building." |
@@ -34,9 +34,9 @@ five judging criteria (Reusability, Responsible AI & Governance, AI-to-ROI, MVP 
 | 2:45 | Case C ledger + risk | Point at the failed row and risk 100 | "Joint replacement has a 24-month waiting period: fail. Estimate 40% above benchmark. Escalated." |
 | 2:55 | Case C sign-off | As **Processor**, click **Approve (Medical Officer only)** | 403 toast: "The gateway refuses, and the attempt is written to the audit chain." |
 | 3:05 | Case C | Switch role to **Medical Officer**; type a reason; **Deny with reason** | "The AI may never deny. A Medical Officer decides, with a written reason, and the patient and hospital are told." |
-| 3:25 | Audit tab | **Verify chain** | Blocks tick green: "Every step is hash-chained." Switch to **Admin**, **Tamper test**, **Verify**: the chain breaks at one block. **Restore**. |
+| 3:25 | Audit tab | **Verify chain** | Every entry ticks green: "Every step is hash-chained." Switch to **Admin**, **Tamper test**, **Verify**: the chain breaks at one block. **Restore**. |
 | 3:50 | Dashboard | Click **Replay the day in 3 min** | "That was three cases. Here is a whole day: about two hundred requests over the last 24 hours, on a simulated clock. Each one goes through the same agents; a simulated desk signs them off." The hour-by-hour chart fills in, the clock moves, the ticker scrolls. |
-| 4:30 | Dashboard | Point at the KPIs and the 60-minute line | "Median turnaround in minutes, not hours. The few coral bars are honest breaches, mostly cases waiting on a busy Medical Officer. Override rate, hospital queries sent by the agent, and the processor hours this gives back." |
+| 4:30 | Dashboard | Point at the KPIs and the 60-minute line | "Median turnaround in minutes, not hours. The few red bars are honest breaches, mostly cases waiting on a busy Medical Officer. Override rate, hospital queries sent by the agent, and the processor hours this gives back." |
 | 4:50 | Header | Admin → **kill switch** | "And one click puts every decision back in human hands." |
 
 ## Part 2 — pitch talking points (5:00)

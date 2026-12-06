@@ -130,52 +130,40 @@ Output: `eligible_amount`, `deductions[]`, `failed_rules[]`.
 
 ---
 
-## Visual design: make it look like a real product, not a hackathon page
-**Concept: "the golden hour".** A night-shift claims desk racing a 60-minute clock. Deep midnight-ink surfaces, a warm gold accent that glows as time passes, and crisp semantic colors. It should feel editorial and calm, like a premium fintech or health-ops product, not a template.
+## Visual design: follow `DESIGN.md`
 
-**Design tokens (`app/static/css/app.css`, CSS custom properties)**
-- Background `--ink-950: #0A0E16`; surfaces `--ink-900: #101622`, `--ink-850: #141B29`; hairline borders `--ink-700: #243046`.
-- Text `--text: #F2EFE8`; muted `--muted: #9AA3B5`.
-- Accent `--gold-400: #F5B942`, `--gold-300: #FFD27A`, glow `rgba(245,185,66,.18)`.
-- Semantic: approved `--teal: #2DD4BF`, escalated/denied `--coral: #FB7185`, query/pending `--violet: #A78BFA`, info `--sky: #60A5FA`.
-- Paper theme for documents (letters, outbox, and presentation mode): `--paper: #F7F0E9`, `--paper-ink: #1B1A17`.
-- Spacing on an 8px scale; radius 14px on cards and 999px on chips; 1px hairline borders; soft inner glow on the active agent; no heavy drop shadows; frosted glass only on the top nav.
+**`DESIGN.md` (repo root) is the authoritative design reference.** Read it before changing anything in `app/static/`, and
+run its review checklist (§14) before handing work back. Where older text in this file, the README or DEMO_SCRIPT
+describes colours, fonts, glows or motion, `DESIGN.md` wins.
 
-**Typography (download woff2 into `static/fonts/`)**
-- Display: **Instrument Serif** for hero headlines and big KPI numbers.
-- UI: **Inter** (or Manrope).
-- Data, IDs, hashes, traces: **JetBrains Mono**.
-- Use tabular numerals for money and timers.
+The concept is unchanged: **"the golden hour"**, a claims desk racing a 60-minute regulatory clock. Its visual expression
+(revised for the `refine_ui` UI refinement):
+- **Gold is the clock.** Gold appears only where time is meant (the SLA sun-dial, the 60-minute line, the brand mark).
+  Everything else is quiet neutral chrome. The three state colours (positive, critical, waiting) stay distinct from gold
+  and from each other, including under colour-vision deficiency, and every state also has an icon and a word
+  (`DESIGN.md` §3.6).
+- **Two independent themes:** dark (warm graphite, not blue) and light (white / off-white, charcoal text), switched by
+  `html[data-theme]`. Presentation mode (`html.presentation`) is separate and only changes scale. Paper is for documents
+  (admission note, letters) only.
+- **Type:** two families only. Archivo (variable weight and width, with italics) for everything; its expanded italic
+  (`--stretch-identity`) is reserved for the wordmark, the landing "minutes" and clock numerals, and headings use a
+  slightly expanded upright cut (`--stretch-head`). Geist Mono only for technical values: IDs, hashes, timings, tool
+  calls and keys. No serif, no third family (the evaluation is in `DESIGN.md` §22).
+- **Moments that keep their identity:** SLA sun-dial, quarantine banner, decision card with waterfall and clause-cited
+  ledger, paper letter, email and SMS outbox, hash-chain verification with the tamper test, live agent trace.
+- **Hard constraints** (details in `DESIGN.md` §14): semantic tokens only; five radius tokens and no pills; sentence case
+  and no uppercase micro-labels; no glows, gradients, glass or decorative shadows; no nested cards; no looping animation
+  except loading (the landing pipeline walkthrough is the one scripted exception, with pause and step controls); no new
+  fonts, frameworks or build steps; keep the selector contract in `DESIGN.md` §16.2. Latest pass: `DESIGN.md` §21.
+- **Visual refinement only:** preserve all agent behaviour, data, workflows, interaction behaviour and essential
+  information. The agent trace stays the single, fully visible representation of agent activity; every audit event
+  stays visible; existing wording keeps its meaning (for example the decision card's "GoldenHour recommends" / "Approve").
+  The constraints bound the design; within them, use design judgement, and propose amendments to `DESIGN.md` rather
+  than deviating silently.
 
-**Signature moments (build these well; they carry the demo)**
-1. **SLA sun-dial:** a circular countdown ring per case that fills from pale gold to deep amber across 60 minutes, then turns coral if breached; minutes remaining in the centre.
-2. **Live agent trace:** agent cards slide in as SSE events arrive; tool calls stream as mono lines with latency/token chips; the active agent pulses gently; completed agents get a check.
-3. **Decision card:** a rule ledger with pass/fail chips, ₹ impact and clause refs, plus a horizontal "waterfall" bar (claimed → each deduction → payable).
-4. **Redaction view:** the document shows black redaction bars over PHI. The "What the model saw" toggle swaps in the tokenized text. Bars reveal on hover only for roles with PHI access.
-5. **Injection quarantine:** a coral banner, with the malicious sentence highlighted in the document and the risk card explaining why.
-6. **Audit chain:** events drawn as linked blocks with short hashes. "Verify chain" animates checks down the chain; the tamper test breaks the chain visibly at one block.
-7. **Outbox:** the authorization letter rendered on paper as a real document (letterhead, reference number, table of amounts); the patient SMS shown in a phone-frame bubble; the hospital query as an email card.
-8. **Dashboard:** large serif KPI numbers that count up, a turnaround-time chart against the 60-minute line, a decision split donut, and an "estimated processor hours saved" tile.
-
-**Landing page (`/`)**
-- Hero: "Discharge in minutes, not hours." Subline: GoldenHour is a governed multi-agent desk that clears cashless pre-authorizations inside IRDAI's 60-minute window, with a human in charge of every denial. CTAs: "Open the console" and "Run the 3-case demo".
-- Problem strip: three stat cards (IRDAI 1-hour and 3-hour rules; LocalCircles 6–48 hours), with small source labels.
-- "How it works": an animated pipeline of the agents (SVG with flowing gold dots along the connectors).
-- "Guardrails": a grid of the 8 controls with icons.
-- "Built to reuse": a `core/` + `packs/` diagram showing how a second domain plugs in.
-- Footer: "Synthetic data only. Not a clinical decision tool."
-
-**Console (`/console`)**
-- Tabs: Inbox · Case · Dashboard · Audit.
-- Header: product mark, role switcher, autonomy-level selector, LLM mode badge (mock / live / replay), and a "Presentation mode" toggle.
-- **Presentation mode:** paper theme with larger type, for projectors.
-- **Guided demo:** a "Run guided demo" button plays hero cases A → B → C in sequence with short caption toasts ("Intake agent redacts patient data…"), auto-switching roles where needed. This is what gets screen-recorded.
-
-**Quality bar**
-- WCAG AA contrast; body text ≥ 14px; works at 1280–1920px wide and doesn't break on mobile.
-- Motion is purposeful (150–300 ms ease-out) and respects `prefers-reduced-motion`.
-- No lorem ipsum, no emoji as icons, no generic purple gradients, no stock-template look.
-- Empty, loading and error states are designed, not blank.
+**Quality bar** (unchanged in intent): WCAG 2.2 AA contrast in both themes; body text ≥ 14px and no text below 12px;
+works at 1280–1920px and does not break on mobile (tested at 390–1920px); purposeful motion (120–320ms, one ease-out
+curve) that respects `prefers-reduced-motion`; designed empty, loading and error states; no lorem ipsum and no emoji as icons.
 
 ---
 

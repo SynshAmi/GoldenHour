@@ -1,13 +1,14 @@
 // Headless screenshots for docs/screenshots at 1440x900. Needs a running server (python run.py) and Playwright.
 // Usage: node scripts/screenshots.mjs [base_url] [only-name-prefix]
 import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 let playwright;
 try { playwright = require('playwright'); } catch { playwright = require('/opt/node-tools/node_modules/playwright'); }
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8000';
 const ONLY = process.argv[3] || '';
-const OUT = new URL('../docs/screenshots/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(method, path, role = 'PROCESSOR', body) {
   const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', 'X-Role': role }, body: body ? JSON.stringify(body) : undefined });

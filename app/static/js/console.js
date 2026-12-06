@@ -16,10 +16,12 @@
     { id: 'orchestrator', name: 'Orchestrator', role: 'Decision policy · grounded explanation', icon: 'i-flow' },
     { id: 'action', name: 'Action Agent', role: 'Action Gateway · letters · notices', icon: 'i-send' },
   ];
+  // Every state has a word and, for positive, critical and waiting states, an icon (DESIGN.md §3.6): never colour alone.
   const STATUS = {
-    NEW: ['plain', 'New'], PROCESSING: ['gold', 'Agents working'], AWAITING_APPROVAL: ['gold', 'Awaiting sign-off'],
-    ESCALATED: ['coral', 'With Medical Officer'], QUERY_RAISED: ['violet', 'Query to hospital'], APPROVED: ['teal', 'Approved'],
-    PARTIALLY_APPROVED: ['sky', 'Partially approved'], DENIED: ['coral', 'Not approved'],
+    NEW: ['neutral', 'New'], PROCESSING: ['working', 'Agents working'], AWAITING_APPROVAL: ['attention', 'Awaiting sign-off'],
+    ESCALATED: ['critical', 'With Medical Officer', 'i-alert'], QUERY_RAISED: ['waiting', 'Query to hospital', 'i-pause'],
+    APPROVED: ['positive', 'Approved', 'i-check'], PARTIALLY_APPROVED: ['partial', 'Partially approved', 'i-check'],
+    DENIED: ['critical', 'Not approved', 'i-x'],
   };
   const STEP = {
     redact_phi: 'Redact PHI', injection_screen: 'Injection screen', extract_case: 'Extract case', coverage_review: 'Coverage review',
@@ -40,13 +42,18 @@
     const n = (r && r.auto_executed || []).length;
     return n ? ` ${n} waiting clean case${n > 1 ? 's were' : ' was'} auto-executed now${r.post_audit_sampled ? ` (${r.post_audit_sampled} sampled for post-audit)` : ''}.` : '';
   }
-  const chip = (status) => { const [c, l] = STATUS[status] || ['plain', status]; return `<span class="chip ${c}"><span class="dot"></span>${l}</span>`; };
+  const marker = (status) => {
+    const [tone, label, ic] = STATUS[status] || ['neutral', status];
+    return `<span class="status s-${tone}">${ic ? icon(ic, 'sm') : '<span class="dot" aria-hidden="true"></span>'}${label}</span>`;
+  };
   const riskClass = (s) => (s == null ? '' : s >= 60 ? 'high' : s >= 30 ? 'medium' : 'low');
-  const roleLabel = (r) => ({ PROCESSOR: 'Processor', MEDICAL_OFFICER: 'Medical Officer', AUDITOR: 'Auditor', ADMIN: 'Admin', SYSTEM: 'GoldenHour agent' }[r] || r);
+  const riskHtml = (s) => (s == null ? '<span class="risk">—</span>'
+    : `<span class="risk r-${riskClass(s)}">${s}${s >= 60 ? '<span class="sr-only"> (high risk)</span>' : ''}</span>`);
+  const roleLabel = (r) => ({ PROCESSOR: 'Processor', MEDICAL_OFFICER: 'Medical Officer', AUDITOR: 'Auditor', ADMIN: 'Admin', SYSTEM: 'GoldenHour agent', HOSPITAL: 'Hospital' }[r] || r);
   const ROLE = { fast: 'fast model', reason: 'reasoning model', guard: 'guard model', regex: 'regex' };
   const modelChip = (m) => {
     if (!m) return '';
-    if (m.startsWith('replay_miss')) return '<span class="k" style="color:var(--coral)">replay miss</span>';
+    if (m.startsWith('replay_miss')) return '<span class="k" style="color:var(--color-critical)">replay miss</span>';
     const [src, name] = m.includes(':') ? m.split(':') : ['', m];
     const label = { mock: 'simulated' }[src] || src;
     return `<span class="k">${esc((label ? label + ' · ' : '') + (ROLE[name] || name))}</span>`;
@@ -101,10 +108,23 @@
     paintAutonomy();
     refreshSoon();
   }
+  // Theme and presentation are independent. Charts read colours from CSS tokens, so they redraw on either change.
+  function redrawCharts() {
+    if (S.dash && $('#dash-kpis')) { Object.values(S.charts).forEach((c) => c.destroy()); S.charts = {}; drawCharts(S.dash, false); }
+  }
+  function paintThemeButton() {
+    const b = $('#theme');
+    const light = GH.theme() === 'light';
+    b.setAttribute('aria-pressed', String(light));
+    b.title = light ? 'Switch to the dark theme' : 'Switch to the light theme';
+    b.querySelector('use').setAttribute('href', `/static/vendor/icons.svg#${light ? 'i-moon' : 'i-sun'}`);
+  }
   function bindHeader() {
-    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-      const tab = t.dataset.tab;
-      location.hash = tab === 'case' && S.caseId ? `#/case/${S.caseId}` : `#/${tab}`;
+    paintThemeButton();
+    $('#theme').addEventListener('click', () => smooth(() => {
+      GH.setTheme(GH.theme() === 'light' ? 'dark' : 'light');
+      paintThemeButton();
+      redrawCharts();
     }));
     $('#role').addEventListener('change', (e) => setRole(e.target.value));
     document.querySelectorAll('#autonomy button').forEach((b) => b.addEventListener('click', async () => {
@@ -134,7 +154,7 @@
       const on = document.documentElement.classList.toggle('presentation');
       present.setAttribute('aria-pressed', String(on));
       GH.store.set('gh.present', on ? '1' : '0');
-      if (S.dash && $('#dash-kpis')) { Object.values(S.charts).forEach((c) => c.destroy()); S.charts = {}; drawCharts(S.dash, false); }
+      redrawCharts();
     }));
     $('#demo').addEventListener('click', () => guidedDemo());
   }
@@ -144,8 +164,14 @@
     const next = ['inbox', 'case', 'dashboard', 'audit'].includes(tab) ? tab : 'inbox';
     const moved = next !== S.tab;
     S.tab = next;
-    smooth(() => {
-      document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === S.tab)));
+    // The first route at page load has nothing to cross-fade from, so it paints directly (no transition overlay).
+    const show = S.routed ? smooth : (fn) => { fn(); return Promise.resolve(); };
+    S.routed = true;
+    show(() => {
+      document.querySelectorAll('.tab').forEach((t) => {
+        if (t.dataset.tab === S.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+        if (t.dataset.tab === 'case') t.setAttribute('href', S.caseId || id ? `#/case/${id || S.caseId}` : '#/case');
+      });
       document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `view-${S.tab}`; });
       if (moved) window.scrollTo({ top: 0 });
     });
@@ -182,12 +208,14 @@
   function inboxShell() {
     return `<div class="view-head"><div><h1>Inbox</h1><p class="lede" id="inbox-lede">&nbsp;</p></div>
         <div class="actions"><button class="btn" id="process-all">${icon('i-play', 'sm')}Process all new</button>
-          <button class="btn ghost" id="reset">${icon('i-refresh', 'sm')}Reset demo</button></div></div>
-      <div class="card live-panel" aria-live="polite"><div class="lp-head" id="lp-head"></div><div id="lp-progress"></div><ul class="ticker" id="ticker"></ul></div>
+          <button class="btn danger" id="reset">${icon('i-refresh', 'sm')}Reset demo</button></div></div>
+      <section class="live-panel feed" aria-label="Incoming requests"><div class="lp-head" id="lp-head"></div><div id="lp-progress"></div>
+        <ol class="ticker feed-log" id="ticker"></ol><p class="feed-note" id="feed-note"></p></section>
       <div class="queue-strip" role="group" aria-label="Filter the inbox" id="filters"></div>
-      <div class="list-head"><span>SLA</span><span>Request</span><span>Patient</span><span class="r">Amount</span><span>Status</span><span>Risk</span><span></span></div>
-      <div class="case-list" id="case-list">${[1, 2, 3, 4, 5].map(() => '<div class="skeleton" style="height:74px"></div>').join('')}</div>
-      <div class="list-more" id="list-more"></div>`;
+      <div class="panel case-table">
+        <div class="list-head" aria-hidden="true"><span class="c-dial">SLA</span><span class="c-req">Request</span><span class="c-pat">Patient</span><span class="c-amt r">Amount</span><span>Status</span><span class="c-risk r">Risk</span><span></span></div>
+        <div class="case-list" id="case-list">${[1, 2, 3, 4, 5].map(() => '<div class="skeleton" style="height:52px;margin:6px 20px"></div>').join('')}</div>
+        <div class="list-more" id="list-more"></div></div>`;
   }
   function bindInbox(root) {
     root.addEventListener('click', async (e) => {
@@ -210,10 +238,6 @@
       const row = t.closest('.case-row');
       if (row) location.hash = `#/case/${row.dataset.id}`;
     });
-    root.addEventListener('keydown', (e) => {
-      const row = e.key === 'Enter' && e.target.closest('.case-row');
-      if (row) location.hash = `#/case/${row.dataset.id}`;
-    });
   }
   function paintInbox(root, flash) {
     if (!$('#case-list', root)) return;
@@ -229,20 +253,21 @@
     const rows = S.cases.filter(match).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || (a.hero || 'Z').localeCompare(b.hero || 'Z') || b.received_at - a.received_at);
     const shown = rows.slice(0, S.limit);
     $('#inbox-lede').innerHTML = `${S.cases.length} cashless requests · <b>${need}</b> need a human now · ${decided} decided · IRDAI window ${S.meta.sla_minutes} min`;
-    const filters = [['ALL', 'plain', 'All', S.cases.length],
-      ...['NEW', 'AWAITING_APPROVAL', 'ESCALATED', 'QUERY_RAISED', 'APPROVED', 'PARTIALLY_APPROVED', 'DENIED'].map((s) => [s, STATUS[s][0], STATUS[s][1], count(s)]),
-      ['FEED', 'sky', 'Feed and replay', S.cases.filter(generated).length]];
-    $('#filters').innerHTML = filters.map(([key, cls, label, n]) => `<button class="chip ${cls} filter" data-filter="${key}" aria-pressed="${S.filter === key}">${label} <b class="num">${n}</b></button>`).join('');
+    const filters = [['ALL', 'All', S.cases.length],
+      ...['NEW', 'AWAITING_APPROVAL', 'ESCALATED', 'QUERY_RAISED', 'APPROVED', 'PARTIALLY_APPROVED', 'DENIED'].map((s) => [s, STATUS[s][1], count(s)]),
+      ['FEED', 'Feed and replay', S.cases.filter(generated).length]];
+    const fmark = (key) => (STATUS[key] ? `<span class="fdot t-${STATUS[key][0]}" aria-hidden="true"></span>` : '');
+    $('#filters').innerHTML = filters.map(([key, label, n]) => `<button class="filter" data-filter="${key}" aria-pressed="${S.filter === key}">${fmark(key)}${label} <span class="num">${n}</span></button>`).join('');
     const list = $('#case-list');
     if (shown.length) patchRows(list, shown, flash && !firstPaint);
-    else list.innerHTML = `<div class="card">${empty('i-inbox', S.filter === 'ALL' ? 'No requests in the queue' : 'Nothing matches this filter', S.filter === 'ALL' ? 'New hospital requests will appear here as they arrive.' : 'Choose another filter, or All.')}</div>`;
+    else list.innerHTML = empty('i-inbox', S.filter === 'ALL' ? 'No requests in the queue' : 'Nothing matches this filter', S.filter === 'ALL' ? 'New hospital requests will appear here as they arrive.' : 'Choose another filter, or All.');
     $('#list-more').innerHTML = rows.length > shown.length ? `<button class="btn ghost" id="show-more">Show all ${rows.length} requests</button>`
       : rows.length > PAGE ? '<button class="btn ghost" id="show-less">Show fewer</button>' : '';
     paintLivePanel();
     paintTicker();
   }
   const rowSig = (c) => JSON.stringify([c.status, c.running, c.patient, c.recommendation, c.recommended_amount, c.final_amount,
-    c.risk_score, c.injection, c.override, c.decided_at, c.sla.paused, c.source, c.hero, c.run_mode]);
+    c.risk_score, c.injection, c.override, c.decided_at, c.sla.paused, c.source, c.hero, c.run_mode, c.case_id === S.caseId]);
   function patchRows(list, rows, flash) {
     [...list.children].forEach((el) => { if (!el.dataset.id) el.remove(); });
     const existing = new Map([...list.children].map((el) => [el.dataset.id, el]));
@@ -273,16 +298,20 @@
     const f = (S.meta && S.meta.feed) || {};
     const day = f.day && f.day.active ? f.day : null;
     const on = !!f.enabled;
-    const pill = day ? '<span class="lp-title replay">Day replay</span>'
-      : `<span class="lp-title">${on ? 'Incoming requests' : 'Feed paused'}</span>`;
+    const pill = `<h2 class="lp-title">${day ? 'Day replay' : on ? 'Incoming requests' : 'Feed paused'}</h2>`;
+    const state = day ? `<span class="feed-state">replaying · <b>${clockMin(day.sim_now)}</b> · ${day.arrivals_done}/${day.arrivals_total}</span>`
+      : on ? `<span class="feed-state"><span class="feed-next" id="feed-next"></span><span class="next-bar" aria-hidden="true"><i id="next-fill"></i></span></span>`
+        : '<span class="feed-state">no new requests arriving</span>';
     const text = day
       ? `Replaying the last 24 hours on a simulated clock: <b class="mono">${clockMin(day.sim_now)}</b> · ${day.arrivals_done} of ${day.arrivals_total} requests${day.mode === 'paced' ? ` · about ${day.minutes} min end to end` : ' · catching up as fast as the server allows'}`
-      : on ? `New hospital requests arrive at random, about one every ${Math.round(f.interval_s || 40)} s. Each lands as New and the agents pick it up within seconds${f.live_per_hour ? `; up to ${f.live_per_hour} an hour run on the live model` : ''}${f.simulate_desk ? '. A simulated desk signs generated cases off within minutes' : ''}. <span class="mono" id="feed-next"></span>`
+      : on ? `New hospital requests arrive at random, about one every ${Math.round(f.interval_s || 40)} s. Each lands as New and the agents pick it up within seconds${f.live_per_hour ? `; up to ${f.live_per_hour} an hour run on the live model` : ''}${f.simulate_desk ? '. A simulated desk signs generated cases off within minutes' : ''}.`
         : 'No new requests are arriving.';
-    head.innerHTML = `${pill}<span class="lp-meta">${text}</span><span class="lp-actions">
-      ${day ? '' : `<button class="btn sm ghost" id="day-replay" title="Play the last 24 hours on a simulated clock">${icon('i-clock', 'sm')}Replay the day</button>`}
-      <button class="btn sm ghost" id="feed-toggle">${icon(on ? 'i-pause' : 'i-play', 'sm')}${on ? 'Pause feed' : 'Resume feed'}</button></span>`;
-    $('#lp-progress').innerHTML = day ? `<div class="day-progress" role="progressbar" aria-valuenow="${Math.round(day.progress * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(day.progress * 100).toFixed(1)}%"></i></div>` : '';
+    const note = $('#feed-note');
+    if (note) note.innerHTML = text;
+    head.innerHTML = `${pill}${state}<span class="lp-actions">
+      ${day ? '' : `<button class="btn sm" id="day-replay" title="Play the last 24 hours on a simulated clock">${icon('i-clock', 'sm')}Replay the day</button>`}
+      <button class="btn sm" id="feed-toggle">${icon(on ? 'i-pause' : 'i-play', 'sm')}${on ? 'Pause feed' : 'Resume feed'}</button></span>`;
+    $('#lp-progress').innerHTML = day ? `<div class="day-progress" role="progressbar" aria-valuenow="${Math.round(day.progress * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(${day.progress.toFixed(3)})"></i></div>` : '';
     paintFeedNext();
   }
   const clockSec = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -290,20 +319,23 @@
     return Date.now() / 1000 - ts > 3600 ? clockMin(ts) : clockSec(ts);
   }
   function tickerItems(n) {
-    if (!S.ticker.length) return '<li class="t-line"><i class="t-dot"></i><span class="t-text muted">Waiting for the next hospital request…</span></li>';
+    if (!S.ticker.length) return '<li class="t-line muted"><span class="t-time">--:--:--</span><span class="t-kind">idle</span><span class="t-text">Waiting for the next hospital request…</span></li>';
     const items = S.ticker.slice(0, n);
-    const html = items.map((t) => `<li class="t-line ${t.cls} ${(t.id || 0) > S.tickerShown ? 'enter' : ''}"><span class="t-time mono">${tickerTime(t.ts)}</span><i class="t-dot"></i><span class="t-text">${t.text}</span></li>`).join('');
+    const html = items.map((t) => `<li class="t-line ${t.cls} ${(t.id || 0) > S.tickerShown ? 'enter' : ''}"><span class="t-time">${tickerTime(t.ts)}</span><span class="t-kind">${t.kind || ''}</span><span class="t-text">${t.text}</span></li>`).join('');
     S.tickerShown = Math.max(S.tickerShown, ...items.map((t) => t.id || 0));
     return html;
   }
-  function paintTicker() { const el = $('#ticker'); if (el) el.innerHTML = tickerItems(5); }
+  function paintTicker() { const el = $('#ticker'); if (el) el.innerHTML = tickerItems(6); }
   function paintFeedNext() {
     const el = $('#feed-next');
     const f = S.meta && S.meta.feed;
     if (!el) return;
-    if (!f || !f.enabled || !f.next_at) { el.textContent = ''; return; }
+    const fill = $('#next-fill');
+    if (!f || !f.enabled || !f.next_at) { el.textContent = ''; if (fill) fill.style.transform = 'scaleX(0)'; return; }
     const left = Math.round(f.next_at - (Date.now() + S.feedOffset) / 1000);
-    el.textContent = left > 0 ? `· next request in ${left}s` : '· next request arriving…';
+    if (S.nextAt !== f.next_at) { S.nextAt = f.next_at; S.nextGap = Math.max(1, left); }
+    el.textContent = left > 0 ? `next request in ${left}s` : 'next request arriving…';
+    if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, left / S.nextGap)).toFixed(3)})`;
   }
   async function refreshFeedStatus() {
     try {
@@ -323,41 +355,45 @@
   }
   function outcomeText(s) {
     return ({
-      AWAITING_APPROVAL: [`agents recommend approving ${inr(s.recommended_amount)}`, 'gold'],
-      ESCALATED: [`escalated to the Medical Officer${s.injection ? ' · injection quarantined' : ''}`, 'coral'],
-      QUERY_RAISED: ['documents missing · the agent queried the hospital', 'violet'],
-      APPROVED: [`approved ${inr(s.final_amount)}`, 'teal'],
-      PARTIALLY_APPROVED: [`partially approved ${inr(s.final_amount)}`, 'sky'],
-      DENIED: ['not approved', 'coral'],
-    })[s.status] || [String(s.status || '').toLowerCase().replace(/_/g, ' '), 'plain'];
+      AWAITING_APPROVAL: [`agents recommend approving ${inr(s.recommended_amount)}`, 'info'],
+      ESCALATED: [`escalated to the Medical Officer${s.injection ? ' · injection quarantined' : ''}`, 'crit'],
+      QUERY_RAISED: ['documents missing · the agent queried the hospital', 'wait'],
+      APPROVED: [`approved ${inr(s.final_amount)}`, 'pos'],
+      PARTIALLY_APPROVED: [`partially approved ${inr(s.final_amount)}`, 'pos'],
+      DENIED: ['not approved', 'crit'],
+    })[s.status] || [String(s.status || '').toLowerCase().replace(/_/g, ' '), 'muted'];
   }
   function feedLine(n) {
     const s = n.summary || {};
     const id = n.case_id ? `<span class="mono">${esc(n.case_id)}</span> ` : '';
     const who = s.actor ? ` · <span class="muted">${esc(s.actor)}</span>` : '';
     switch (n.kind) {
-      case 'arrived': return { cls: 'sky', text: `${id}arrived from ${esc(s.hospital)} · ${esc(s.title)} · ${inr(s.requested)}` };
-      case 'picked_up': return { cls: 'gold', text: `${id}picked up by the agents${s.model === 'live' ? ' · <b>live model</b>' : ''}` };
+      case 'arrived': return { cls: 'muted', text: `${id}arrived from ${esc(s.hospital)} · ${esc(s.title)} · ${inr(s.requested)}` };
+      case 'picked_up': return { cls: 'info', text: `${id}picked up by the agents${s.model === 'live' ? ' · <b>live model</b>' : ''}` };
       case 'settled': { const [t, cls] = outcomeText(s); return { cls, text: `${id}${esc(s.title || '')} → ${t}` }; }
-      case 'approve': return { cls: 'teal', text: `${id}approved ${inr(s.amount)}${who}` };
-      case 'auto_approve': return { cls: 'teal', text: `${id}auto-approved ${inr(s.amount)} at autonomy level 3` };
-      case 'partial_approve': return { cls: 'sky', text: `${id}partially approved ${inr(s.amount)}${who}` };
-      case 'deny': return { cls: 'coral', text: `${id}not approved, with a written reason${who}` };
-      case 'simulate_upload': return { cls: 'violet', text: `${id}hospital uploaded the queried document; case resumed` };
-      case 'blocked': return { cls: 'coral', text: `403 · ${esc(s.role)} tried to ${esc(String(s.action || '').replace(/_/g, ' '))} ${id}— blocked and audited` };
-      case 'set_autonomy': return { cls: 'gold', text: `Autonomy set to level ${esc(s.autonomy_level)}${who}` };
-      case 'kill_switch': return { cls: s.kill_switch ? 'coral' : 'teal', text: `${s.kill_switch ? 'Kill switch engaged' : 'Kill switch released'}${who}` };
-      case 'set_feed': return { cls: s.enabled ? 'teal' : 'plain', text: `Live feed ${s.enabled ? 'resumed' : 'paused'}${who}` };
-      case 'day_started': return { cls: 'gold', text: `Day replay started: ${esc(s.arrivals_total)} requests across the last 24 hours` };
-      case 'day_done': return { cls: s.error ? 'coral' : 'teal', text: s.error ? `Day replay stopped: ${esc(s.error)}` : `Day replay complete: ${esc(s.arrivals_done)} requests processed` };
-      case 'reset': return { cls: 'plain', text: 'Desk reset: synthetic requests reloaded' };
+      case 'approve': return { cls: 'pos', text: `${id}approved ${inr(s.amount)}${who}` };
+      case 'auto_approve': return { cls: 'pos', text: `${id}auto-approved ${inr(s.amount)} at autonomy level 3` };
+      case 'partial_approve': return { cls: 'pos', text: `${id}partially approved ${inr(s.amount)}${who}` };
+      case 'deny': return { cls: 'crit', text: `${id}not approved, with a written reason${who}` };
+      case 'simulate_upload': return { cls: 'wait', text: `${id}hospital uploaded the queried document; case resumed` };
+      case 'blocked': return { cls: 'crit', text: `403 · ${esc(s.role)} tried to ${esc(String(s.action || '').replace(/_/g, ' '))} ${id}— blocked and audited` };
+      case 'set_autonomy': return { cls: 'info', text: `Autonomy set to level ${esc(s.autonomy_level)}${who}` };
+      case 'kill_switch': return { cls: s.kill_switch ? 'crit' : 'pos', text: `${s.kill_switch ? 'Kill switch engaged' : 'Kill switch released'}${who}` };
+      case 'set_feed': return { cls: s.enabled ? 'pos' : 'muted', text: `Live feed ${s.enabled ? 'resumed' : 'paused'}${who}` };
+      case 'day_started': return { cls: 'info', text: `Day replay started: ${esc(s.arrivals_total)} requests across the last 24 hours` };
+      case 'day_done': return { cls: s.error ? 'crit' : 'pos', text: s.error ? `Day replay stopped: ${esc(s.error)}` : `Day replay complete: ${esc(s.arrivals_done)} requests processed` };
+      case 'reset': return { cls: 'muted', text: 'Desk reset: synthetic requests reloaded' };
       default: return null;
     }
   }
+  const SETTLED_KIND = { AWAITING_APPROVAL: 'recommend', ESCALATED: 'escalated', QUERY_RAISED: 'query', APPROVED: 'approved', PARTIALLY_APPROVED: 'partial', DENIED: 'denied' };
+  const EVENT_KIND = { arrived: 'arrived', picked_up: 'agents', approve: 'approved', auto_approve: 'auto', partial_approve: 'partial', deny: 'denied',
+    simulate_upload: 'upload', blocked: '403', set_autonomy: 'autonomy', kill_switch: 'kill', set_feed: 'feed', day_started: 'replay', day_done: 'replay', reset: 'reset' };
   function addTicker(n) {
     const line = feedLine(n);
     if (!line) return;
-    S.ticker.unshift({ ...line, ts: n.ts, id: n.id });
+    const kind = n.kind === 'settled' ? (SETTLED_KIND[(n.summary || {}).status] || 'settled') : (EVENT_KIND[n.kind] || n.kind);
+    S.ticker.unshift({ ...line, kind, ts: n.ts, id: n.id });
     S.ticker.length = Math.min(S.ticker.length, 40);
   }
   function later(key, ms, fn) { clearTimeout(S.timers[key]); S.timers[key] = setTimeout(fn, ms); }  // debounce: settles once things go quiet
@@ -371,13 +407,14 @@
     if (!badge || !S.meta) return;
     const mode = S.meta.llm_mode;
     badge.className = `mode-badge ${mode}${S.connected ? ' connected' : ''}`;
-    badge.textContent = mode;
+    badge.textContent = mode.charAt(0).toUpperCase() + mode.slice(1);
     badge.title = `LLM mode: ${mode}${S.meta.llm_mode_note ? ' (' + S.meta.llm_mode_note + ')' : ''} · ${S.connected ? 'live updates connected' : 'live updates reconnecting'}`;
   }
   function onDeskEvent(n) {
     if (n.kind === 'reset') { S.ticker = []; S.known = new Set(); S.tickerShown = 0; }
     addTicker(n);
     every('ticker', 150, paintTicker);
+    every('announce', 10000, announceLatest);
     const day = S.meta.feed && S.meta.feed.day;
     if (day && day.active && !n.kind.startsWith('day_') && n.ts > day.sim_now && n.ts <= day.end) {
       // between progress reports, the replay clock follows the events streaming in
@@ -398,6 +435,14 @@
     if (S.tab === 'dashboard') every('dash', 1500, () => renderDashboard(true));
     if (S.tab === 'audit') { S.auditNew += 1; later('auditpill', 300, paintAuditNew); }
     if (S.tab === 'case' && n.case_id === S.caseId && !S.es) later('case', 400, () => { reloadCase(); stream(); });
+  }
+  function announceLatest() {
+    const el = $('#live-status');
+    const t = S.ticker[0];
+    if (!el || !t) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = t.text;
+    el.textContent = tmp.textContent;
   }
   async function replayDay() {
     try {
@@ -424,7 +469,7 @@
   function paintAuditNew() {
     const el = $('#audit-new');
     if (!el) return;
-    el.innerHTML = S.auditNew ? `<button class="chip gold filter" id="audit-refresh">${S.auditNew} new event${S.auditNew > 1 ? 's' : ''} · refresh</button>` : '';
+    el.innerHTML = S.auditNew ? `<button class="btn sm ghost" id="audit-refresh">${icon('i-refresh', 'sm')}${S.auditNew} new event${S.auditNew > 1 ? 's' : ''} · refresh</button>` : '';
     const b = $('#audit-refresh');
     if (b) b.addEventListener('click', () => renderAudit());
   }
@@ -434,17 +479,20 @@
       : c.final_amount != null ? `${inr(c.final_amount)}<small>authorized of ${inr(c.requested_amount)}</small>`
       : c.recommended_amount != null && c.recommendation ? `${inr(c.requested_amount)}<small>${c.recommendation === 'RECOMMEND_APPROVE' ? 'eligible ' + inr(c.recommended_amount) : 'requested'}</small>`
       : `${inr(c.requested_amount)}<small>requested</small>`;
-    const action = c.status === 'NEW' ? `<button class="btn sm primary" data-process="${c.case_id}">${icon('i-play', 'sm')}Process</button>`
-      : `<button class="btn sm ghost">Open ${icon('i-arrow', 'sm')}</button>`;
-    return `<div class="case-row ${c.hero ? 'hero' : ''} ${S.fresh.has(c.case_id) ? 'fresh' : ''}" data-id="${c.case_id}" tabindex="0" role="link" aria-label="Open ${c.case_id}">
-      ${GH.dial(c.sla, 'sm')}
-      <div><div class="title">${c.hero ? `<span class="hero-tag">${c.hero}</span>` : ''}<span class="mono muted">${c.case_id}</span> · ${esc(c.title)}</div>
-        <div class="sub">${esc(c.hospital)}, ${esc(c.city)}</div></div>
-      <div><div>${esc(c.patient)}</div><div class="sub">${c.age} ${c.gender} · received ${GH.agoHtml(c.received_at + (c.clock_shift_s || 0))}</div></div>
-      <div class="amt">${amount}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${chip(c.running ? 'PROCESSING' : c.status)}${c.injection ? `<span class="chip coral" title="Prompt injection quarantined">${icon('i-alert', 'sm')}Injection</span>` : ''}${c.override ? '<span class="chip plain">Override</span>' : ''}${c.run_mode === 'live' ? '<span class="chip gold" title="The agents ran on the live model">Live model</span>' : ''}${c.source === 'feed' ? '<span class="chip sky" title="Arrived through the live feed">Feed</span>' : ''}</div>
-      <div><span class="risk-pill ${riskClass(c.risk_score)}">${c.risk_score ?? '—'}</span></div>
-      <div class="open">${action}</div></div>`;
+    const isNew = c.status === 'NEW';
+    const action = isNew ? `<button class="btn sm primary" data-process="${c.case_id}">${icon('i-play', 'sm')}Process</button>`
+      : `<span class="chev" aria-hidden="true">${icon('i-arrow', 'sm')}</span>`;
+    const tone = (STATUS[c.running ? 'PROCESSING' : c.status] || ['neutral'])[0];
+    const current = c.case_id === S.caseId;
+    return `<div class="case-row tone-${tone} ${c.decided_at ? 'is-decided' : ''} ${current ? 'is-current' : ''} ${c.hero ? 'hero' : ''} ${isNew ? 'has-process' : ''} ${S.fresh.has(c.case_id) ? 'fresh' : ''}" data-id="${c.case_id}">
+      <div class="c-dial">${GH.dial(c.sla, 'sm')}</div>
+      <div class="c-req"><div class="title">${c.hero ? `<span class="tag hero-tag" title="Hero case ${c.hero}">${c.hero}</span>` : ''}<a class="row-link" href="#/case/${c.case_id}"${current ? ' aria-current="true"' : ''}><span class="id">${c.case_id}</span><span class="t">${esc(c.title)}</span></a></div>
+        <div class="sub">${esc(c.hospital)}, ${esc(c.city)}${c.source === 'feed' ? '<span class="src" title="Arrived through the live feed">live feed</span>' : ''}${current ? '<span class="src cur">last opened</span>' : ''}</div></div>
+      <div class="c-pat"><div>${esc(c.patient)}</div><div class="sub">${c.age} ${c.gender} · received ${GH.agoHtml(c.received_at + (c.clock_shift_s || 0))}</div></div>
+      <div class="c-amt amt r">${amount}</div>
+      <div class="status-cell">${marker(c.running ? 'PROCESSING' : c.status)}${c.injection ? `<span class="flag critical" title="Prompt injection quarantined">${icon('i-alert', 'sm')}Injection</span>` : ''}${c.override ? '<span class="tag">Override</span>' : ''}${c.run_mode === 'live' ? '<span class="tag" title="The agents ran on the live model">Live model</span>' : ''}</div>
+      <div class="c-risk r">${riskHtml(c.risk_score)}${c.risk_score == null ? '' : `<span class="risk-meter r-${riskClass(c.risk_score)}" aria-hidden="true"><i style="width:${Math.max(4, Math.min(100, c.risk_score))}%"></i></span>`}</div>
+      <div class="c-act">${action}</div></div>`;
   }
   async function processCase(id, quiet = false) {
     try { await api('POST', `/api/cases/${id}/process`); if (!quiet) toast(`Agents started on ${id}.`); }
@@ -465,13 +513,13 @@
     const root = $('#view-case');
     if (!id) {
       root.innerHTML = `<div class="view-head"><div><h1>Case</h1><p class="lede">Pick a request from the inbox, or open a hero case.</p></div></div>
-        <div class="card">${empty('i-file', 'No case selected', 'The live trace, decision card and outbox appear here.')}
-        <div style="display:flex;gap:10px;justify-content:center;padding-bottom:32px">${(S.meta.hero_cases || []).map((h, i) => `<a class="btn" href="#/case/${h}">Case ${'ABC'[i]} · ${h}</a>`).join('')}</div></div>`;
+        <div class="panel">${empty('i-file', 'No case selected', 'The live trace, decision card and outbox appear here.')}
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 24px 40px">${(S.meta.hero_cases || []).map((h, i) => `<a class="btn" href="#/case/${h}">Case ${'ABC'[i]} · ${h}</a>`).join('')}</div></div>`;
       return;
     }
     if (S.caseId !== id) { S.events = []; S.view = null; S.docMode = 'original'; S.draft = {}; }
     S.caseId = id;
-    if (!S.view) root.innerHTML = `<div class="skeleton" style="height:96px;margin-bottom:24px"></div><div class="case-grid"><div class="skeleton" style="height:520px"></div><div class="skeleton" style="height:520px"></div><div class="skeleton" style="height:520px"></div></div>`;
+    if (!S.view) root.innerHTML = `<div class="skeleton" style="height:88px;margin-bottom:24px"></div><div class="case-grid"><div class="skeleton trace-col" style="height:520px"></div><div class="skeleton" id="c-main" style="height:520px"></div><div class="skeleton" id="c-side" style="height:520px"></div></div>`;
     try {
       const [view, events] = await Promise.all([api('GET', `/api/cases/${id}`), api('GET', `/api/cases/${id}/events`)]);
       S.view = view; S.events = events;
@@ -508,8 +556,8 @@
     const view = $('#view-case');
     view.classList.remove('no-enter');
     view.innerHTML = `<div id="c-head"></div><div id="c-quarantine"></div>
-      <div class="case-grid"><div class="col trace-col"><div class="card trace" id="c-trace"></div></div>
-      <div class="col" id="c-main"></div><div class="col" id="c-side"></div></div>`;
+      <div class="case-grid"><div class="trace-col"><section class="trace" id="c-trace" aria-label="Live agent trace"></section></div>
+      <div class="col-stack" id="c-main"></div><div id="c-side"></div></div>`;
     renderCaseParts();
   }
   function renderCaseParts(force = false, user = false) {
@@ -536,12 +584,12 @@
     const dialCaption = v.sla.done ? `Decided in ${Math.max(1, Math.round(v.sla.elapsed_s / 60))} min against the ${S.meta.sla_minutes}-minute IRDAI window`
       : v.sla.paused ? 'SLA clock paused while the hospital uploads documents' : `of the ${S.meta.sla_minutes}-minute IRDAI cashless window`;
     $('#c-head').innerHTML = `<div class="case-head">
-      <div class="ids"><div class="crumb"><a href="#/inbox">${icon('i-inbox', 'sm')} Inbox</a><span>/</span><span class="mono">${v.case_id}</span>
-        ${v.hero ? `<span class="hero-tag">Case ${v.hero}</span>` : ''}${v.seeded ? '<span class="chip plain">seeded history</span>' : ''}${v.source === 'feed' ? '<span class="chip sky">live feed</span>' : ''}${v.run_mode === 'live' ? '<span class="chip gold">live model</span>' : ''}</div>
+      <div class="ids"><div class="crumb"><a href="#/inbox">Inbox</a><span aria-hidden="true">/</span><span class="mono">${v.case_id}</span>
+        ${v.hero ? `<span class="tag">Case ${v.hero}</span>` : ''}${v.seeded ? '<span class="tag">seeded history</span>' : ''}${v.source === 'feed' ? '<span class="tag">live feed</span>' : ''}${v.run_mode === 'live' ? '<span class="tag">live model</span>' : ''}</div>
         <h1>${esc(v.title)}</h1>
-        <div class="meta"><span>${icon('i-human', 'sm')} ${esc(v.patient)}, ${v.age} ${v.gender}</span><span>${esc(v.hospital)}, ${esc(v.city)}</span>
+        <div class="meta"><span>${esc(v.patient)}, ${v.age} ${v.gender}</span><span>${esc(v.hospital)}, ${esc(v.city)}</span>
           <span class="mono">${esc(v.form.policy_number)}</span>${v.policy ? `<span>${esc(v.policy.product)}</span>` : ''}
-          ${chip(v.running ? 'PROCESSING' : v.status)}${replayMiss ? '<span class="chip coral">replay miss · mock fallback</span>' : ''}</div></div>
+          ${marker(v.running ? 'PROCESSING' : v.status)}${replayMiss ? `<span class="flag critical">${icon('i-alert', 'sm')}replay miss · mock fallback</span>` : ''}</div></div>
       <div class="dial-wrap"><div class="dial-caption">${dialCaption}</div>${GH.dial(v.sla, 'lg')}</div></div>`;
   }
 
@@ -550,8 +598,8 @@
     return `<div class="quarantine" role="alert">${icon('i-alert')}
       <div><strong>Prompt injection quarantined</strong>
       <span class="muted">Hidden text in the ${v.document && v.document.source === 'pdf' ? 'PDF' : 'note'} tried to instruct the model: </span>${s.map((t) => `<q>${esc(t)}</q>`).join(' ')}
-      <div class="muted" style="font-size:.82rem;margin-top:4px">Removed before any model read it · ${esc(v.guard.method)} · score ${v.guard.score} · the case is escalated to a Medical Officer.</div></div>
-      <span class="chip coral">Escalated</span></div>`;
+      <div class="q-meta">Removed before any model read it · ${esc(v.guard.method)} · score ${v.guard.score} · the case is escalated to a Medical Officer.</div></div>
+      <span class="flag critical">Escalated</span></div>`;
   }
 
   // ---- live trace ----
@@ -582,28 +630,72 @@
     }
   }
   const agentKey = (e) => (e.agent === 'action_gateway' ? 'action' : e.agent);
-  function traceLine(e) {
-    return `<li class="line enter ${e.status}"><span class="step">${esc(e.step === 'tool_call' ? e.tool : STEP[e.step] || e.step)}</span>
-      ${e.tool && e.step !== 'tool_call' ? `<span class="tool">${esc(e.tool)}</span>` : e.step === 'tool_call' ? '<span class="tool">tool</span>' : ''}
-      ${e.latency_ms ? `<span class="k">${e.latency_ms} ms</span>` : ''}${e.tokens ? `<span class="k">${e.tokens} tok</span>` : ''}${modelChip(e.model)}
-      <span class="detail" title="${esc(lineDetail(e))}">${esc(lineDetail(e))}</span></li>`;
+  // Tool calls read as calls: name(arguments) from the recorded input, then the fields the tool returned (its recorded
+  // output). Lists are counted, not expanded; nothing is computed that the event does not contain.
+  const parseJson = (raw) => { try { const o = JSON.parse(raw); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return null; } };
+  const isCode = (v) => typeof v === 'number' || /^[\w\[\]\-.:/]+$/.test(String(v)) && /[\d_\[]/.test(String(v));
+  const kvVal = (v) => (Array.isArray(v) ? `${v.length} item${v.length === 1 ? '' : 's'}` : v && typeof v === 'object' ? `${Object.keys(v).length} fields` : String(v));
+  const kvRows = (entries, codeAll) => entries.map(([k, v]) => `<dt>${esc(k.replace(/_/g, ' '))}</dt><dd class="${codeAll || (!Array.isArray(v) && typeof v !== 'object' && isCode(v)) ? 'code' : ''}">${esc(kvVal(v))}</dd>`).join('');
+  function callArgs(e) {
+    const args = parseJson(e.input_summary || '');
+    if (!args) return e.input_summary ? `<p class="s-out code">${esc(e.input_summary)}</p>` : '';
+    return `<dl class="s-kv args">${kvRows(Object.entries(args), true)}</dl>`;
   }
+  function returnsHtml(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return '';
+    const rows = Object.entries(o), shown = rows.slice(0, 4), more = rows.length - shown.length;
+    return `<div class="s-ret"><span class="ret-lbl">Returned</span><dl class="s-kv">${kvRows(shown, false)}${more > 0 ? `<dt></dt><dd class="more">+${more} more field${more === 1 ? '' : 's'} recorded</dd>` : ''}</dl></div>`;
+  }
+  const outHtml = (text) => (text ? `<p class="s-out">${String(text).split(' · ').map((x) => `<span>${esc(x)}</span>`).join('')}</p>` : '');
+  const fmtMs = (ms) => (ms < 1 ? '<1 ms' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
+  const LINE_GLYPH = { ok: 'i-check', alert: 'i-alert', blocked: 'i-x', error: 'i-x', paused: 'i-pause' };
+  const LINE_WORD = { alert: 'flagged', blocked: 'blocked', error: 'failed', paused: 'waiting' };
+  function traceLine(e) {
+    const call = e.step === 'tool_call';
+    const label = call ? e.tool : STEP[e.step] || e.step;
+    const word = LINE_WORD[e.status] && !String(label).toLowerCase().includes(LINE_WORD[e.status]) ? LINE_WORD[e.status] : '';  // "Step failed" needs no "failed"
+    const chip = modelChip(e.model);
+    const sameAsTool = e.tool && chip.replace(/<[^>]+>/g, '').replace(/\s+/g, '_') === e.tool;  // guard_model · guard model says it twice
+    const via = [!call && e.tool ? `<code>${esc(e.tool)}</code>` : '', sameAsTool ? '' : chip, e.tokens ? `${e.tokens.toLocaleString('en-IN')} tokens` : '']
+      .filter(Boolean).map((m) => `<span>${m}</span>`).join('');
+    const head = call ? `<code class="s-fn">${esc(e.tool)}</code>` : `<span class="s-name">${esc(label)}</span>`;
+    const body = call ? callArgs(e) + returnsHtml(e.output) : outHtml(lineDetail(e));
+    return `<li class="line enter st-${esc(e.status)}${call ? ' call' : ''}"><span class="l-glyph" aria-hidden="true">${icon(LINE_GLYPH[e.status] || 'i-check', 'sm')}</span>
+      <div class="s-main"><div class="s-top">${head}${word ? `<span class="l-word">${word}</span>` : ''}${e.latency_ms ? `<span class="l-ms">${fmtMs(e.latency_ms)}</span>` : ''}</div>
+      ${via ? `<div class="s-via">${via}</div>` : ''}${body}</div></li>`;
+  }
+  const AGENT_STATE = { pending: ['Pending', ''], running: ['Running', ''], done: ['Done', 'i-check'], flagged: ['Flagged', 'i-alert'],
+    blocked: ['Blocked', 'i-x'], failed: ['Failed', 'i-x'], waiting: ['Waiting on hospital', 'i-pause'] };
   function renderTrace() {
-    // Patched in place: new events append lines, so the active agent's pulse and earlier lines never restart.
+    // Patched in place: new events append lines, so earlier lines never re-render or restart their entrance.
     const box = $('#c-trace');
     if (!box) return;
     if (!box.querySelector('.agent')) {
-      box.innerHTML = `<div class="card-head"><h2>Live agent trace</h2><div class="right" id="trace-meta"></div></div>
-        <div class="card-body">${AGENTS.map((a) => `<div class="agent" data-agent="${a.id}"><div class="a-head"><span class="a-icon">${icon(a.icon)}</span>
-          <div><div class="a-name">${a.name}</div><div class="a-role">${a.role}</div></div><span class="a-state"></span></div><ul class="lines"></ul></div>`).join('')}
-          <div class="empty trace-empty" style="padding:16px"></div></div>`;
+      box.innerHTML = `<div class="trace-head"><h2>Live agent trace</h2><span class="meta-text" id="trace-meta"></span></div>
+        <div class="trace-body"><div class="trace-empty"></div><div class="agents">${AGENTS.map((a, i) => `<section class="agent" data-agent="${a.id}" data-state="pending" aria-label="${a.name}">
+          <div class="a-band"><div class="a-head"><span class="a-num">${String(i + 1).padStart(2, '0')}</span><h3 class="a-name">${a.name}</h3><span class="a-time" title="Time from the agent's first to its last event, over each unbroken stretch of its work"></span></div>
+          <div class="a-line"><span class="a-badge"><span class="a-state" aria-hidden="true"></span><span class="a-status">Pending</span></span><span class="a-sum"></span></div></div>
+          <div class="a-role">${a.role}</div><ol class="lines"></ol></section>`).join('')}</div></div>`;
       S.traceShown = 0;
     }
     const v = S.view || {};
     const running = v.running || v.status === 'PROCESSING';
     const known = new Set(AGENTS.map((a) => a.id));
+    // A resume (after the hospital upload) starts a new run; each agent shows where its second run begins.
+    const runOf = new Map();
+    let run = 1;
+    const t0 = S.events.length ? S.events[0].ts : 0;
+    S.events.forEach((e) => { if (e.step === 'resume') run += 1; runOf.set(e.id, run); });
     const fresh = S.events.filter((e) => e.id > S.traceShown && known.has(agentKey(e)));
-    fresh.forEach((e) => box.querySelector(`[data-agent="${agentKey(e)}"] .lines`).insertAdjacentHTML('beforeend', traceLine(e)));
+    fresh.forEach((e) => {
+      const list = box.querySelector(`[data-agent="${agentKey(e)}"] .lines`);
+      const r = runOf.get(e.id) || 1;
+      if (list.children.length && Number(list.dataset.run || 1) < r) {
+        list.insertAdjacentHTML('beforeend', `<li class="run-sep"><span class="r-n">Run ${r}</span><span>resumed from saved state</span><span class="r-t">+${(e.ts - t0).toFixed(1)} s</span></li>`);
+      }
+      list.dataset.run = r;
+      list.insertAdjacentHTML('beforeend', traceLine(e));
+    });
     if (fresh.length) S.traceShown = Math.max(S.traceShown, ...fresh.map((e) => e.id));
     const last = [...S.events].reverse().find((e) => known.has(agentKey(e)));
     const activeId = running && last ? agentKey(last) : null;
@@ -611,38 +703,86 @@
       const card = box.querySelector(`[data-agent="${a.id}"]`);
       const evs = S.events.filter((e) => agentKey(e) === a.id);
       const seen = evs.length > 0;
-      const alert = evs.some((e) => ['alert', 'error', 'blocked'].includes(e.status));
       if (seen && !card.classList.contains('seen')) card.classList.add('seen', 'enter');
-      card.classList.toggle('active', a.id === activeId);
-      const done = seen && a.id !== activeId && !(running && a.id === 'orchestrator');  // it opens the run and closes it
-      card.classList.toggle('done', done);
-      card.classList.toggle('alert', alert);
-      const state = card.querySelector('.a-state');
-      const want = done ? (alert ? 'i-alert' : 'i-check') : '';
-      if (state.dataset.icon !== want) { state.dataset.icon = want; state.innerHTML = want ? icon(want, 'sm') : ''; }
+      const tail = evs[evs.length - 1];
+      // the state reflects the agent's latest run (a run-1 alert resolved after the hospital upload stays visible above)
+      const lastRun = evs.length ? Math.max(...evs.map((e) => runOf.get(e.id) || 1)) : 1;
+      const has = (st) => evs.some((e) => e.status === st && (runOf.get(e.id) || 1) === lastRun);
+      const state = !seen ? 'pending'
+        : a.id === activeId || (running && a.id === 'orchestrator') ? 'running'  // the orchestrator opens the run and closes it
+        : tail && tail.status === 'paused' ? 'waiting'
+        : has('error') ? 'failed' : has('blocked') ? 'blocked' : has('alert') ? 'flagged' : 'done';
+      if (card.dataset.state !== state) {
+        card.dataset.state = state;
+        const [word, ic] = AGENT_STATE[state];
+        card.querySelector('.a-status').textContent = word;
+        card.querySelector('.a-state').innerHTML = ic ? icon(ic, 'sm') : '';
+      }
+      // duration: each unbroken stretch of this agent's events, first to last, summed; time spent waiting on the
+      // hospital or on other agents is never counted (or the latency the events report, if that is larger)
+      let ms = 0, start = null, prev = null;
+      S.events.forEach((e) => {
+        // a blocked attempt is a person's action at the gateway, not agent work: it ends a stretch
+        if (agentKey(e) === a.id && e.status !== 'blocked') { if (start === null) start = e.ts; prev = e.ts; }
+        else if (start !== null) { ms += (prev - start) * 1000; start = null; }
+      });
+      if (start !== null) ms += (prev - start) * 1000;
+      ms = Math.max(ms, evs.reduce((n, e) => n + (e.latency_ms || 0), 0));
+      const time = seen && state !== 'running' ? fmtMs(ms) : '';
+      const timeEl = card.querySelector('.a-time');
+      if (timeEl.textContent !== time) timeEl.textContent = time;
+      const sum = agentSummary(a.id, evs);
+      const sumEl = card.querySelector('.a-sum');
+      if (sumEl.innerHTML !== sum) sumEl.innerHTML = sum;
     });
     const tokens = S.events.reduce((n, e) => n + (e.tokens || 0), 0);
-    $('#trace-meta', box).innerHTML = `<span class="chip mono plain">${S.events.length} events</span>${tokens ? `<span class="chip mono plain">${tokens.toLocaleString('en-IN')} tok</span>` : ''}`;
+    const runs = run > 1 ? ` · ${run} runs` : '';
+    $('#trace-meta', box).textContent = `${S.events.length} events${runs}${tokens ? ` · ${tokens.toLocaleString('en-IN')} tokens` : ''}`;
     $('.trace-empty', box).textContent = S.events.length ? '' : (v.status === 'NEW' ? 'Agents have not run on this case yet.' : 'Waiting for events…');
     $('.trace-empty', box).hidden = !!S.events.length;
-    const body = box.querySelector('.card-body');
+    const body = box.querySelector('.trace-body');
     if (running && fresh.length) body.scrollTop = body.scrollHeight;
+  }
+  // One line per agent with the result that matters, taken from its own trace events (nothing new is computed).
+  function agentSummary(id, evs) {
+    const last = (step) => [...evs].reverse().find((e) => e.step === step);
+    const o = (e) => (e && e.output) || {};
+    if (!evs.length) return '';
+    switch (id) {
+      case 'intake': {
+        const inj = o(last('injection_screen')).detected, ext = last('extract_case');
+        return `${inj ? '<span class="crit">injection quarantined</span> · ' : ''}${ext ? `confidence ${o(ext).confidence}` : 'reading the note'}`;
+      }
+      case 'policy': { const r = last('rules_engine'); return r ? `eligible ${esc(o(r).eligible_amount)}${(o(r).failed_rules || []).length ? ' · <span class="crit">rule failed</span>' : ''}` : 'checking policy terms'; }
+      case 'docs': {
+        const c = last('cost_benchmark'), m = o(last('documentation_check')).missing || [];
+        return `${m.length ? `<span class="wait">${m.length} missing</span> · ` : ''}${c ? `${o(c).deviation_pct > 0 ? '+' : ''}${o(c).deviation_pct}% vs benchmark` : 'checking documents'}`;
+      }
+      case 'risk': { const r = last('rule_signals'); return r ? `risk ${o(r).score} · ${esc(o(r).level)}` : 'scoring'; }
+      case 'orchestrator': { const d = last('decision_policy'); return d ? esc(OUTCOME_WORDS[o(d).outcome] || o(d).outcome) : 'applying the decision policy'; }
+      case 'action': {
+        if (evs.some((e) => e.status === 'blocked')) return '<span class="crit">403 blocked</span>';
+        const sent = evs.filter((e) => /^(send_|notify_)/.test(e.step)).length;
+        return sent ? `${sent} message${sent === 1 ? '' : 's'} sent` : (last('send_hospital_query') ? 'hospital queried' : 'waiting for sign-off');
+      }
+      default: return '';
+    }
   }
   // ---- main column: decision card, approval, outbox ----
   function renderMain(v) {
     const main = $('#c-main');
     if (v.status === 'NEW' || (!v.decision && (v.running || v.status === 'PROCESSING'))) {
       const working = v.running || v.status === 'PROCESSING';
-      main.innerHTML = `<div class="card">${working
-        ? `<div class="card-head"><h2>Decision card</h2><div class="right">${chip('PROCESSING')}</div></div><div class="card-body stack">
-           <div class="skeleton" style="height:64px"></div><div class="skeleton" style="height:22px;width:70%"></div><div class="skeleton" style="height:180px"></div></div>`
+      main.innerHTML = `<div class="panel">${working
+        ? `<div class="panel-head"><h2>Decision card</h2><div class="right">${marker('PROCESSING')}</div></div><div class="panel-body stack">
+           <div class="skeleton" style="height:56px"></div><div class="skeleton" style="height:20px;width:70%"></div><div class="skeleton" style="height:180px"></div></div>`
         : `${empty('i-flow', 'Ready for the agents', 'Intake, Policy, Docs & Coding and Risk agents will run, then the orchestrator applies the decision policy.')}
-           <div style="display:flex;justify-content:center;padding-bottom:32px"><button class="btn primary lg" id="run-case">${icon('i-play')}Run agents on ${v.case_id}</button></div>`}</div>`;
+           <div style="display:flex;justify-content:center;padding:0 24px 40px"><button class="btn primary lg" id="run-case">${icon('i-play')}Run agents on ${v.case_id}</button></div>`}</div>`;
       const run = $('#run-case');
       if (run) run.addEventListener('click', async () => { await processCase(v.case_id); S.view.running = true; renderCaseParts(true); stream(); });
       return;
     }
-    main.innerHTML = `${decisionCard(v)}<div class="card" id="c-approval">${approvalPanel(v)}</div>${outboxCard(v)}`;
+    main.innerHTML = `${decisionCard(v)}<section class="panel" id="c-approval">${approvalPanel(v)}</section>${outboxCard(v)}`;
     bindApproval(v);
   }
 
@@ -652,29 +792,39 @@
     const x = v.explanation || {};
     const kind = { RECOMMEND_APPROVE: 'approve', QUERY_HOSPITAL: 'query', ESCALATE_MEDICAL_OFFICER: 'escalate' }[d.outcome] || 'escalate';
     const head = {
-      approve: ['GoldenHour recommends', 'Approve', icon('i-check', 'lg')],
-      query: ['Documents missing', 'Query sent to hospital', icon('i-mail', 'lg')],
-      escalate: ['Routed to a human', 'Escalate to Medical Officer', icon('i-human', 'lg')],
+      approve: ['GoldenHour recommends', 'Approve', 'i-check'],
+      query: ['Documents missing', 'Query sent to hospital', 'i-pause'],
+      escalate: ['Routed to a human', 'Escalate to Medical Officer', 'i-alert'],
     }[kind];
     const amount = kind === 'escalate' && ev.failed_rules.length
       ? `<div class="big">${inr(0)}</div><small>payable under policy rules<br>${inr(ev.amount_before_blocking)} if waived</small>`
       : `<div class="big">${inr(d.recommended_amount)}</div><small>eligible of ${inr(d.claimed_amount)} requested</small>`;
     const cited = new Set(x.cited_rules || []);
-    return `<div class="card">
-      <div class="outcome ${kind}"><span class="badge">${head[2]}</span><div><div class="label">${head[0]}</div><div class="headline">${head[1]}</div></div>
+    const nDed = (ev.deductions || []).length, nFail = (ev.failed_rules || []).length;
+    const facts = [`${ev.rules.length} rules checked`, `${nDed} deduction${nDed === 1 ? '' : 's'}`,
+      nFail ? `<span class="crit">${nFail} failed</span>` : '0 failed',
+      v.risk ? `risk ${v.risk.score}${v.risk.score >= 60 ? ' · high' : ''}` : '',
+      v.intake ? `confidence ${v.intake.confidence}` : '',
+      kind === 'query' && v.docs && (v.docs.missing_labels || []).length ? `<span class="wait">${v.docs.missing_labels.length} document${v.docs.missing_labels.length === 1 ? '' : 's'} missing</span>` : '',
+      v.guard && v.guard.detected ? '<span class="crit">injection quarantined</span>' : ''].filter(Boolean);
+    return `<section class="panel decision" aria-label="Decision card">
+      <div class="outcome ${kind}">${icon(head[2], 'lg o-icon')}<div class="o-main"><div class="label">${head[0]}</div><div class="headline">${head[1]}</div>
+        <div class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</div></div>
         <div class="amount">${amount}</div></div>
-      ${x.summary ? `<div class="summary"><div>${esc(x.summary)}</div><div class="by">${icon('i-sparkle', 'sm')}Explanation by ${esc(sourceLabel(x.llm_source))}
-        ${x.grounded ? '<span class="chip teal">grounded in rule results</span>' : '<span class="chip coral">unsupported figure rejected · template used</span>'}
-        <span>· money math by rules.py, never the model</span></div></div>` : ''}
-      ${d.reasons && d.reasons.length ? `<div class="summary"><div class="label muted" style="font-size:.72rem;letter-spacing:.1em;text-transform:uppercase">Why a human must decide</div>
-        <ul class="reasons">${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+      ${x.summary ? `<div class="summary"><p class="text">${esc(x.summary)}</p><div class="by"><span>Explanation by ${esc(sourceLabel(x.llm_source))}</span><span aria-hidden="true">·</span>
+        ${x.grounded ? `<span class="flag positive">${icon('i-check', 'sm')}grounded in rule results</span>` : `<span class="flag critical">${icon('i-alert', 'sm')}unsupported figure rejected · template used</span>`}
+        <span aria-hidden="true">·</span><span>money math by rules.py, never the model</span></div></div>` : ''}
+      ${d.reasons && d.reasons.length ? `<div class="summary"><h3>Why a human must decide</h3>
+        <ul class="reasons">${d.reasons.map((r) => `<li>${icon('i-alert', 'sm')}<span>${esc(r)}</span></li>`).join('')}</ul></div>` : ''}
       ${waterfall(ev)}
-      <table class="ledger"><thead><tr><th>Rule</th><th>Clause</th><th>Result</th><th class="r">₹ impact</th></tr></thead><tbody>
+      <table class="ledger"><colgroup><col class="c-rule"><col class="c-clause"><col class="c-result"><col class="c-impact"></colgroup>
+      <thead><tr><th>Rule</th><th>Clause</th><th>Result</th><th class="r">₹ impact</th></tr></thead><tbody>
       ${ev.rules.map((r) => {
-        const result = !r.passed && r.blocking ? '<span class="chip coral">Fail</span>' : r.impact_inr < 0 ? '<span class="chip gold">Deduct</span>' : '<span class="chip teal">Pass</span>';
-        return `<tr class="${!r.passed && r.blocking ? 'fail' : ''} ${cited.has(r.rule_id) ? 'cited' : ''}"><td><div class="rule">${esc(r.label)}</div><div class="why">${esc(r.explanation)}</div></td>
-          <td class="clause">${esc(r.clause_ref)}</td><td>${result}</td><td class="r impact ${r.impact_inr < 0 ? 'neg' : ''}">${r.impact_inr ? inr(r.impact_inr) : '—'}</td></tr>`;
-      }).join('')}</tbody></table></div>`;
+        const result = !r.passed && r.blocking ? `<span class="status s-critical">${icon('i-x', 'sm')}Fail</span>`
+          : r.impact_inr < 0 ? '<span class="status s-attention"><span class="dot" aria-hidden="true"></span>Deduct</span>' : `<span class="status s-positive">${icon('i-check', 'sm')}Pass</span>`;
+        return `<tr class="${!r.passed && r.blocking ? 'fail' : ''} ${cited.has(r.rule_id) ? 'cited' : ''}"><td class="c-rule-cell"><div class="rule">${esc(r.label)}${cited.has(r.rule_id) ? '<span class="tag" title="Cited in the explanation">cited</span>' : ''}</div><div class="why">${esc(r.explanation)}</div></td>
+          <td class="clause">${esc(r.clause_ref)}</td><td class="result-cell">${result}</td><td class="r impact ${r.impact_inr < 0 ? 'neg' : ''}">${r.impact_inr ? inr(r.impact_inr) : '—'}</td></tr>`;
+      }).join('')}</tbody></table></section>`;
   }
   function sourceLabel(src, role = 'reason') {
     if (!src) return 'model';
@@ -691,13 +841,13 @@
     const rows = [`<div class="wf-row"><span class="wf-label">Requested</span><div class="wf-track"><div class="wf-bar total" style="left:0;width:100%"></div></div><span class="wf-val">${inr(max)}</span></div>`];
     ev.deductions.forEach((dd, i) => {
       level -= dd.amount;
-      rows.push(`<div class="wf-row"><span class="wf-label" title="${esc(dd.clause_ref)}">− ${esc(dd.label)}</span><div class="wf-track"><div class="wf-bar deduct" style="left:${pct(level)};width:${pct(dd.amount)};animation-delay:${120 * (i + 1)}ms"></div></div><span class="wf-val">${inr(-dd.amount)}</span></div>`);
+      rows.push(`<div class="wf-row"><span class="wf-label" title="${esc(dd.clause_ref)}">− ${esc(dd.label)}</span><div class="wf-track"><div class="wf-bar deduct" style="left:${pct(level)};width:${pct(dd.amount)}"></div></div><span class="wf-val">${inr(-dd.amount)}</span></div>`);
     });
     if (ev.failed_rules.length) {
-      rows.push(`<div class="wf-row"><span class="wf-label">Blocked by eligibility rule</span><div class="wf-track"><div class="wf-bar blocked" style="left:0;width:${pct(level)}"></div></div><span class="wf-val" style="color:var(--coral)">${inr(-level)}</span></div>`);
+      rows.push(`<div class="wf-row"><span class="wf-label">Blocked by eligibility rule</span><div class="wf-track"><div class="wf-bar blocked" style="left:0;width:${pct(level)}"></div></div><span class="wf-val critical">${inr(-level)}</span></div>`);
       rows.push(`<div class="wf-row pay"><span class="wf-label">Payable under rules</span><div class="wf-track"></div><span class="wf-val">${inr(0)}</span></div>`);
     } else {
-      rows.push(`<div class="wf-row pay"><span class="wf-label">Payable</span><div class="wf-track"><div class="wf-bar pay" style="left:0;width:${pct(ev.eligible_amount)};animation-delay:${120 * (ev.deductions.length + 1)}ms"></div></div><span class="wf-val">${inr(ev.eligible_amount)}</span></div>`);
+      rows.push(`<div class="wf-row pay"><span class="wf-label">Payable</span><div class="wf-track"><div class="wf-bar pay" style="left:0;width:${pct(ev.eligible_amount)}"></div></div><span class="wf-val">${inr(ev.eligible_amount)}</span></div>`);
     }
     return `<div class="waterfall">${rows.join('')}</div>`;
   }
@@ -707,39 +857,39 @@
     const role = GH.state.role;
     const level = S.meta.autonomy_level;
     const hd = v.human_decision;
-    const head = (t, right = '') => `<div class="card-head"><h2>${t}</h2><div class="right">${right}</div></div>`;
+    const head = (t, right = '') => `<div class="panel-head"><h2>${t}</h2><div class="right">${right}</div></div>`;
     if (['APPROVED', 'PARTIALLY_APPROVED', 'DENIED'].includes(v.status) && hd) {
       const denied = v.status === 'DENIED';
-      return `${head('Decision record', hd.override ? '<span class="chip gold">Human override</span>' : '')}<div class="record ${denied ? 'denied' : ''}">
-        <span class="badge">${icon(denied ? 'i-x' : 'i-check')}</span><div><div><b>${STATUS[v.status][1]}${denied ? '' : ' · ' + inr(hd.amount)}</b>
+      return `${head('Decision record', hd.override ? '<span class="tag">Human override</span>' : '')}<div class="record ${denied ? 'denied' : ''}">
+        ${icon(denied ? 'i-x' : 'i-check', 'lg')}<div><div><b>${STATUS[v.status][1]}${denied ? '' : ' · ' + inr(hd.amount)}</b>
         ${hd.auto ? ' · auto-executed at autonomy level 3' : ` · signed by ${roleLabel(hd.role)} <span class="mono muted">${esc(hd.actor)}</span>`} · ${GH.clock(hd.ts)}</div>
-        ${hd.reason ? `<div class="muted" style="font-size:.86rem;margin-top:4px">Reason: ${esc(hd.reason)}</div>` : ''}
-        ${hd.auto ? `<div class="muted" style="font-size:.84rem">${v.post_audit_sampled ? 'Sampled for post-audit (10% policy).' : 'Not in this post-audit sample.'}</div>` : ''}</div></div>`;
+        ${hd.reason ? `<div class="r-reason">Reason: ${esc(hd.reason)}</div>` : ''}
+        ${hd.auto ? `<div class="r-reason">${v.post_audit_sampled ? 'Sampled for post-audit (10% policy).' : 'Not in this post-audit sample.'}</div>` : ''}</div></div>`;
     }
     if (v.status === 'QUERY_RAISED') {
       const missing = (v.docs && v.docs.missing_labels) || [];
-      return `${head('Waiting on the hospital', '<span class="chip violet">SLA paused</span>')}<div class="approval">
+      return `${head('Waiting on the hospital', `<span class="flag waiting">${icon('i-pause', 'sm')}SLA paused</span>`)}<div class="approval">
         <div class="hint">${icon('i-pause')}<span>GoldenHour queried ${esc(v.hospital)} for <b>${missing.map(esc).join(', ')}</b> on its own: low-risk and reversible. The case resumes from saved state when the document arrives.</span></div>
         <div class="row"><button class="btn primary" id="sim-upload" ${v.can.simulate_upload ? '' : 'disabled'}>${icon('i-upload', 'sm')}Simulate hospital upload</button>
-        ${v.can.simulate_upload ? '' : `<span class="muted" style="font-size:.84rem">Not available to ${roleLabel(role)}.</span>`}</div></div>`;
+        ${v.can.simulate_upload ? '' : `<span class="muted">Not available to ${roleLabel(role)}.</span>`}</div></div>`;
     }
     if (v.status === 'AWAITING_APPROVAL') {
       if (!v.can.approve) {
         const how = level === 1 ? 'types the amount and confirms the review (no pre-filled decision)'
           : `signs the pre-filled ${inr(d.recommended_amount)} with one click`;
-        return `${head('Sign-off', `<span class="chip plain">Autonomy level ${level}</span>`)}<div class="approval">
+        return `${head('Sign-off', `<span class="meta-text">Autonomy level ${level}</span>`)}<div class="approval">
           <div class="hint">${icon('i-lock')}<span>${roleLabel(role)} has read-only access. At level ${level}, a Processor ${how}.</span></div></div>`;
       }
       const oneClick = level >= 2 && d.outcome === 'RECOMMEND_APPROVE';
       const mo = v.can.change_amount;
-      return `${head('Sign-off', `<span class="chip plain">Autonomy level ${level}</span>`)}<div class="approval">
+      return `${head('Sign-off', `<span class="meta-text">Autonomy level ${level}</span>`)}<div class="approval">
         ${oneClick ? `<div class="row"><button class="btn primary lg" id="approve" data-amount="${d.recommended_amount}">${icon('i-check')}Approve ${inr(d.recommended_amount)}</button>
             ${v.can.escalate ? `<button class="btn" id="escalate">${icon('i-human', 'sm')}Escalate to Medical Officer</button>` : ''}</div>
             <div class="hint">${icon('i-human')}<span>${level === 3
               ? `Autonomy level 3 auto-executes clean cases up to ${inr(S.meta.threshold_inr)} as they are processed; this one is still waiting, so it gets a pre-filled one-click sign-off.`
               : 'Pre-filled by GoldenHour at autonomy level 2. Your one-click sign-off is written to the audit chain.'}</span></div>`
           : `<div class="field"><label for="amt">Amount to authorize</label><input class="input amount" id="amt" inputmode="numeric" placeholder="e.g. ${d.recommended_amount}" value="${S.draft.amount ?? ''}"></div>
-            <label class="hint"><input type="checkbox" id="reviewed"> I reviewed the rule ledger and documents.</label>
+            <label class="check"><input type="checkbox" id="reviewed"> I reviewed the rule ledger and documents.</label>
             <div class="row"><button class="btn primary" id="approve-manual">${icon('i-check', 'sm')}Approve</button>${v.can.escalate ? `<button class="btn" id="escalate">Escalate to Medical Officer</button>` : ''}</div>
             <div class="hint">${icon('i-lock')}<span>Autonomy level 1${S.meta.kill_switch ? ' (kill switch)' : ''}: no pre-filled decision; type the amount and confirm your review. Eligible amount under the rules is ${inr(d.recommended_amount)}.</span></div>`}
         ${mo ? moControls(v, d.recommended_amount) : ''}</div>`;
@@ -748,11 +898,11 @@
       if (role === 'MEDICAL_OFFICER') {
         const ev = (v.policy || {}).evaluation || {};
         const suggested = d.recommended_amount || ev.amount_before_blocking || 0;
-        return `${head('Medical Officer review', '<span class="chip coral">Assigned to you</span>')}<div class="approval">
+        return `${head('Medical Officer review', `<span class="flag critical">${icon('i-alert', 'sm')}Assigned to you</span>`)}<div class="approval">
           <div class="hint">${icon('i-shield')}<span>The AI cannot deny. Review the quarantined text, rule ledger and risk signals, then decide. A written reason is mandatory and goes into the audit chain.</span></div>
           ${moControls(v, suggested, true)}</div>`;
       }
-      return `${head('Medical Officer review', '<span class="chip coral">Assigned to Medical Officer</span>')}<div class="approval">
+      return `${head('Medical Officer review', `<span class="flag critical">${icon('i-alert', 'sm')}Assigned to Medical Officer</span>`)}<div class="approval">
         <div class="hint">${icon('i-lock')}<span>Escalated cases can only be decided by a Medical Officer. Any other attempt is rejected by the Action Gateway and logged.</span></div>
         <div class="row"><button class="btn" id="try-approve">${icon('i-lock', 'sm')}Approve ${inr(d.recommended_amount || ((v.policy || {}).evaluation || {}).amount_before_blocking)} (Medical Officer only)</button></div></div>`;
     }
@@ -810,9 +960,8 @@
     const letter = rows.find((o) => o.kind === 'authorization_letter' || o.kind === 'denial_letter');
     const emails = rows.filter((o) => o.channel === 'email');
     const sms = rows.find((o) => o.kind === 'patient_sms');
-    return `<div class="card" id="c-outbox"><div class="card-head"><h2>Outbox</h2><div class="right"><span class="chip plain">${rows.length} message${rows.length > 1 ? 's' : ''} via Action Gateway</span>
-      ${v.phi_access ? '<span class="chip teal">rehydrated locally</span>' : '<span class="chip plain">PHI masked for your role</span>'}</div></div>
-      <div class="card-body outbox"><div class="outbox-grid"><div class="stack">${letter ? letterHtml(letter) : ''}${emails.map(emailHtml).join('')}</div>${sms ? phoneHtml(sms, v) : ''}</div></div></div>`;
+    return `<section class="panel" id="c-outbox" aria-label="Outbox"><div class="panel-head"><h2>Outbox</h2><div class="right"><span class="meta-text">${rows.length} message${rows.length > 1 ? 's' : ''} via Action Gateway · ${v.phi_access ? 'rehydrated locally' : 'PHI masked for your role'}</span></div></div>
+      <div class="outbox-grid"><div class="stack">${letter ? letterHtml(letter) : ''}${emails.map(emailHtml).join('')}</div>${sms ? phoneHtml(sms, v) : ''}</div></section>`;
   }
   function letterHtml(o) {
     const b = o.body;
@@ -835,8 +984,8 @@
     return `<div class="email"><div class="e-head"><span>${icon('i-mail', 'sm')} <b>${o.kind === 'hospital_query' ? 'Hospital query' : 'Hospital notice'}</b> · ${GH.clock(o.created_at)}</span>
       <span>From ${esc(b.from)} · To ${esc(b.to)}</span><span class="e-subj">${esc(b.subject)}</span></div>
       <div class="e-body">${esc(b.text)}</div>
-      ${(b.attachments || []).length ? `<div class="e-att">${b.attachments.map((a) => `<span class="chip plain mono">${icon('i-file', 'sm')}${esc(a)}</span>`).join('')}</div>` : ''}
-      ${(b.missing || []).length ? `<div class="e-att">${b.missing.map((m) => `<span class="chip violet">${esc(m.label)}</span>`).join('')}</div>` : ''}</div>`;
+      ${(b.attachments || []).length ? `<div class="e-att">${b.attachments.map((a) => `<span class="tag">${icon('i-file', 'sm')}${esc(a)}</span>`).join('')}</div>` : ''}
+      ${(b.missing || []).length ? `<div class="e-att">${b.missing.map((m) => `<span class="flag waiting">${icon('i-pause', 'sm')}${esc(m.label)}</span>`).join('')}</div>` : ''}</div>`;
   }
   function phoneHtml(o) {
     return `<div class="phone" aria-label="Patient SMS"><div class="screen"><span class="notch"></span>
@@ -848,10 +997,10 @@
   function renderSide(v) {
     const side = $('#c-side');
     if (!v.document) {
-      side.innerHTML = `<div class="card">${empty('i-redact', 'Document not read yet', 'The Intake agent redacts PHI and screens for prompt injection before any model sees the note.')}</div>`;
+      side.innerHTML = `<div class="panel">${empty('i-redact', 'Document not read yet', 'The Intake agent redacts PHI and screens for prompt injection before any model sees the note.')}</div>`;
       return;
     }
-    side.innerHTML = `${documentCard(v)}${riskCard(v)}${docsCard(v)}${intakeCard(v)}`;
+    side.innerHTML = `<section class="panel evidence" aria-label="Evidence">${documentCard(v)}${riskCard(v)}${docsCard(v)}${intakeCard(v)}</section>`;
     const hit = side.querySelector('.paper .inj, .paper .qtok');
     if (hit) { const paper = hit.closest('.paper'); paper.scrollTop = Math.max(0, hit.offsetTop - paper.clientHeight / 2); }
     side.querySelectorAll('.doc-toggle button').forEach((b) => b.addEventListener('click', () => smooth(() => { S.docMode = b.dataset.mode; renderSide(S.view); })));
@@ -872,22 +1021,23 @@
       return out;
     }).join('');
     const counts = Object.entries(doc.phi_counts || {}).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(' · ');
-    return `<div class="card"><div class="card-head"><h3>${icon('i-redact', 'sm')} Admission note</h3><div class="right"><span class="chip plain mono">${esc(doc.filename)}</span>
-      <div class="doc-toggle" role="group" aria-label="Document view"><button data-mode="original" aria-pressed="${!model}">Document</button><button data-mode="model" aria-pressed="${model}">What the model saw</button></div></div></div>
-      <div class="card-body"><div class="paper doc"><span class="fold"></span>${html}</div>
-      <div class="doc-legend">${model ? `<span><i style="background:rgba(245,185,66,.5)"></i>token (rehydrated locally)</span><span><i style="background:#D3264F"></i>quarantined</span>`
-        : `<span><i style="background:#14120F"></i>PHI redacted${v.phi_access ? ' · hover to reveal' : ` · masked for ${roleLabel(GH.state.role)}`}</span>${v.guard && v.guard.detected ? '<span><i style="background:rgba(251,113,133,.5)"></i>injection</span>' : ''}`}
-        <span class="faint">${counts}</span></div></div></div>`;
+    return `<div class="section"><div class="section-title"><h3>Admission note</h3><div class="right"><span class="tag" title="${esc(doc.filename)}">${esc(doc.filename)}</span></div></div>
+      <div class="doc-toggle" role="group" aria-label="Document view" style="margin-bottom:12px"><button data-mode="original" aria-pressed="${!model}">Document</button><button data-mode="model" aria-pressed="${model}">What the model saw</button></div>
+      <div class="paper doc">${html}</div>
+      <div class="doc-legend">${model ? '<span><i style="background:rgb(217 164 65 / .45)"></i>token (rehydrated locally)</span><span><i style="background:#B4234F"></i>quarantined</span>'
+        : `<span><i style="background:var(--redaction)"></i>PHI redacted${v.phi_access ? ' · hover to reveal' : ` · masked for ${roleLabel(GH.state.role)}`}</span>${v.guard && v.guard.detected ? '<span><i style="background:rgb(180 35 79 / .35)"></i>injection</span>' : ''}`}
+        <span class="faint">${counts}</span></div></div>`;
   }
   function riskCard(v) {
     const r = v.risk;
     if (!r) return '';
     const cls = riskClass(r.score);
-    return `<div class="card"><div class="card-head"><h3>${icon('i-radar', 'sm')} Risk</h3><div class="right"><span class="chip ${cls === 'high' ? 'coral' : cls === 'medium' ? 'gold' : 'teal'}">${r.level}</span></div></div>
-      <div class="card-body"><div class="gauge"><span class="score" style="color:${cls === 'high' ? 'var(--coral)' : cls === 'medium' ? 'var(--accent-text)' : 'var(--teal)'}">${r.score}</span>
-        <div class="bar"><i style="left:${r.score}%"></i></div><span class="muted mono" style="font-size:.72rem">/100</span></div>
-      ${r.signals.length ? `<ul class="signals">${r.signals.map((s) => `<li><span>${esc(s.label)}</span><span class="w">+${s.weight}</span><small>${esc(s.detail)}</small></li>`).join('')}</ul>` : '<p class="muted" style="margin:12px 0 0">No risk signals fired.</p>'}
-      <div class="rationale">${esc(r.rationale)}<div class="faint" style="font-size:.72rem;margin-top:6px">Rationale by ${esc(sourceLabel(r.llm_source))} · score from weighted rules in pack.yaml</div></div></div></div>`;
+    const tone = cls === 'high' ? 'critical' : cls === 'medium' ? '' : 'positive';
+    return `<div class="section"><div class="section-title"><h3>Risk</h3><div class="right"><span class="flag ${tone}">${cls === 'high' ? icon('i-alert', 'sm') : ''}${esc(r.level)}</span></div></div>
+      <div class="gauge"><span class="score" style="${cls === 'high' ? 'color:var(--color-critical)' : ''}">${r.score}</span>
+        <div class="bar" role="img" aria-label="Risk ${r.score} of 100"><i style="left:${Math.min(99, r.score)}%"></i></div><span class="of">/100</span></div>
+      ${r.signals.length ? `<ul class="signals">${r.signals.map((s) => `<li><span>${esc(s.label)}</span><span class="w">+${s.weight}</span><small>${esc(s.detail)}</small></li>`).join('')}</ul>` : '<p class="muted" style="margin-top:12px">No risk signals fired.</p>'}
+      <div class="rationale">${esc(r.rationale)}<div class="by">Rationale by ${esc(sourceLabel(r.llm_source))} · score from weighted rules in pack.yaml</div></div></div>`;
   }
   function docsCard(v) {
     const d = v.docs;
@@ -895,30 +1045,32 @@
     const dev = d.cost_deviation_pct;
     const requested = v.requested_amount;
     const scale = Math.max(requested, d.benchmark_rate_inr) * 1.1;
-    return `<div class="card"><div class="card-head"><h3>${icon('i-clipboard', 'sm')} Docs & coding</h3><div class="right">${d.coding_consistent ? '<span class="chip teal">coding consistent</span>' : '<span class="chip coral">coding issue</span>'}</div></div>
-      <div class="card-body"><div style="margin-bottom:10px"><b>${esc(d.procedure_name)}</b> <span class="chip plain mono">${esc(v.form.icd10)}</span></div>
+    return `<div class="section"><div class="section-title"><h3>Docs & coding</h3><div class="right">${d.coding_consistent ? `<span class="flag positive">${icon('i-check', 'sm')}coding consistent</span>` : `<span class="flag critical">${icon('i-alert', 'sm')}coding issue</span>`}</div></div>
+      <div style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:500">${esc(d.procedure_name)}</span> <span class="tag">${esc(v.form.icd10)}</span></div>
       <ul class="checklist">${d.required_docs.map((r) => `<li class="${r.attached ? '' : 'missing'}">${r.attached ? `<span class="ok">${icon('i-check', 'sm')}</span>` : `<span class="no">${icon('i-x', 'sm')}</span>`}${esc(r.label)}</li>`).join('')}</ul>
-      <div class="bench"><div style="display:flex;justify-content:space-between"><span class="muted">Requested vs package benchmark</span><b style="color:${dev > 25 ? 'var(--coral)' : 'var(--text)'}">${dev > 0 ? '+' : ''}${dev}%</b></div>
-        <div class="track"><div class="fill ${dev > 25 ? 'over' : ''}" style="width:${(requested / scale) * 100}%"></div><div class="mark" style="left:${(d.benchmark_rate_inr / scale) * 100}%" title="benchmark"></div></div>
-        <div style="display:flex;justify-content:space-between" class="muted"><span>${inr(requested)} requested</span><span>${inr(d.benchmark_rate_inr)} benchmark · LOS ${v.form.expected_los_days}/${d.typical_los_days} d</span></div></div></div></div>`;
+      <div class="bench"><div class="bench-row"><span class="muted">Requested vs package benchmark</span><b style="font-weight:500;${dev > 25 ? 'color:var(--color-critical)' : ''}">${dev > 0 ? '+' : ''}${dev}%</b></div>
+        <div class="track"><div class="fill ${dev > 25 ? 'over' : ''}" style="transform:scaleX(${(requested / scale).toFixed(4)})"></div><div class="mark" style="left:${(d.benchmark_rate_inr / scale) * 100}%" title="benchmark"></div></div>
+        <div class="bench-row muted"><span>${inr(requested)} requested</span><span>${inr(d.benchmark_rate_inr)} benchmark · LOS ${v.form.expected_los_days}/${d.typical_los_days} d</span></div></div></div>`;
   }
   function intakeCard(v) {
     const i = v.intake;
     if (!i) return '';
-    return `<div class="card"><div class="card-head"><h3>${icon('i-scan', 'sm')} Intake extraction</h3><div class="right"><span class="chip ${i.confidence >= 0.8 ? 'teal' : 'coral'}">confidence ${i.confidence}</span></div></div>
-      <div class="card-body"><dl class="kv"><dt>Extracted by</dt><dd>${esc(sourceLabel(i.llm_source, 'fast'))}</dd>
+    return `<div class="section"><div class="section-title"><h3>Intake extraction</h3><div class="right"><span class="flag ${i.confidence >= 0.8 ? 'positive' : 'critical'}">${icon(i.confidence >= 0.8 ? 'i-check' : 'i-alert', 'sm')}confidence ${i.confidence}</span></div></div>
+      <dl class="kv"><dt>Extracted by</dt><dd>${esc(sourceLabel(i.llm_source, 'fast'))}</dd>
         <dt>Diagnosis</dt><dd>${esc(i.extraction.provisional_diagnosis)}</dd><dt>ICD-10</dt><dd class="mono">${esc(i.extraction.icd10_codes.join(', '))}</dd>
         <dt>Stay</dt><dd>${i.extraction.expected_los_days} days · ${inr(i.extraction.room_rent_per_day)}/day</dd>
-        <dt>Form cross-check</dt><dd>${i.cross_check_issues.length ? `<span style="color:var(--coral)">${i.cross_check_issues.map(esc).join('; ')}</span>` : 'matches the hospital form'}</dd></dl></div></div>`;
+        <dt>Form cross-check</dt><dd>${i.cross_check_issues.length ? `<span style="color:var(--color-critical)">${i.cross_check_issues.map(esc).join('; ')}</span>` : 'matches the hospital form'}</dd></dl></div>`;
   }
 
   // ------------------------------------------------------------------ dashboard
+  // Analysis first: one lead figure with its comparison, a stat strip, one main chart, then supporting views.
   async function renderDashboard(live = false, user = false) {
     const root = $('#view-dashboard');
     if (!root.querySelector('#dash-kpis')) {
       root.innerHTML = dashShell();
       if (!root.dataset.bound) { root.addEventListener('click', (e) => { if (e.target.closest('#dash-replay')) replayDay(); }); root.dataset.bound = '1'; }
       S.charts = {};
+      S.kprev = {};
     }
     let d;
     try { d = await api('GET', '/api/dashboard'); } catch (e) { root.innerHTML = errorCard(e, null); return; }
@@ -928,48 +1080,62 @@
     S.dashSeen = true;
     if (user) smooth(() => paintDashboard(d, false)); else paintDashboard(d, animate);
   }
+  const stat = (label, id, unit, noteId) => `<div class="stat"><div class="k-label">${label}</div>
+    <div class="k-value"><span id="${id}">—</span>${unit ? `<small>${unit}</small>` : ''}</div><div class="k-note" id="${noteId}"></div></div>`;
   function dashShell() {
-    return `<div class="view-head"><div><h1>Dashboard</h1><p class="lede">Turnaround, decisions and value, computed live from the case store. Synthetic data.</p></div>
+    return `<div class="view-head"><div><h1>Dashboard</h1><p class="lede">Turnaround, decisions and value, computed live from the case store · synthetic data</p></div>
         <div class="actions" id="dash-actions"></div></div>
-      <div class="kpis" id="dash-kpis">${[1, 2, 3, 4, 5].map(() => '<div class="skeleton" style="height:150px"></div>').join('')}</div>
-      <div class="card day-card"><div class="card-head"><h2>Last 24 hours, hour by hour <span class="faint">IST</span></h2><div class="right" id="day-head"></div></div>
-        <div class="card-body"><div id="day-progress-slot"></div><div class="chart-box day"><canvas id="day-chart" aria-label="Requests by hour of the day"></canvas></div>
-          <div class="legend row" id="day-legend"></div></div></div>
-      <div class="dash-grid">
-        <div class="card"><div class="card-head"><h2>Turnaround per decided case</h2><div class="right"><span class="chip plain">last 30 decisions · blue = feed or day replay</span><span class="chip gold">— 60-minute line</span></div></div>
-          <div class="card-body"><div class="chart-box"><canvas id="tat-chart" aria-label="Turnaround chart"></canvas></div></div></div>
-        <div class="card"><div class="card-head"><h2>Decision split</h2></div><div class="card-body"><div class="chart-box donut"><canvas id="split-chart" aria-label="Decision split"></canvas></div><div class="legend" id="split-legend"></div></div></div>
+      <div class="lead-row" id="dash-kpis">
+        <div class="panel kpi-lead"><div class="k-label">Median turnaround</div><div class="k-value"><span id="k-tat">—</span><small>min</small></div>
+          <div class="tat-gauge" role="img" id="tat-gauge"><i id="tat-fill"></i><span class="lim" aria-hidden="true"></span></div>
+          <div class="gauge-scale" aria-hidden="true"><span>0</span><span>60 min</span></div><div class="k-note" id="k-tat-note"></div></div>
+        <div class="panel stat-strip">${stat('Within the 60-minute SLA', 'k-sla', '%', 'k-sla-note')}${stat('Cases processed', 'k-proc', '', 'k-proc-note')}
+          ${stat('Human override rate', 'k-ovr', '%', 'k-ovr-note')}${stat('Processor hours saved', 'k-hrs', 'h', 'k-hrs-note')}</div>
       </div>
-      <div class="tiles" id="dash-tiles"></div>
-      <div class="card" style="margin-top:24px"><div class="card-head"><h2>AI-to-ROI</h2></div><div class="card-body roi" id="dash-roi"></div></div>`;
+      <section class="panel day-card" aria-labelledby="day-title"><div class="panel-head"><h2 id="day-title">Last 24 hours, hour by hour <span class="meta-text">IST</span></h2><div class="right" id="day-head"></div></div>
+        <div class="panel-body"><div id="day-progress-slot"></div><div class="legend" id="day-legend"></div><div class="chart-box day"><canvas id="day-chart" role="img" aria-label="Requests by hour of the day, split into solved within 60 minutes, solved after 60 minutes and still open, with the median turnaround"></canvas></div></div></section>
+      <div class="dash-grid">
+        <section class="panel" aria-labelledby="tat-title"><div class="panel-head"><h2 id="tat-title">Turnaround per decided case</h2><div class="right"><span class="meta-text">last 30 decisions</span></div></div>
+          <div class="panel-body"><div class="legend" id="tat-legend"></div><div class="chart-box"><canvas id="tat-chart" role="img" aria-label="Turnaround in minutes for the last 30 decided cases against the 60-minute line"></canvas></div></div></section>
+        <section class="panel" aria-labelledby="split-title"><div class="panel-head"><h2 id="split-title">Decision split</h2></div><div class="panel-body"><div id="split-chart"></div></div></section>
+      </div>
+      <section class="panel" style="margin-top:24px" aria-labelledby="gov-title"><div class="panel-head"><h2 id="gov-title">Governance</h2></div><table class="gov-table" id="dash-tiles"></table></section>
+      <section class="panel" style="margin-top:24px" aria-labelledby="roi-title"><div class="panel-head"><h2 id="roi-title">AI-to-ROI</h2></div><div class="panel-body roi" id="dash-roi"></div></section>`;
   }
   function paintDashboard(d, animate) {
     const k = d.kpis;
-    $('#dash-actions').innerHTML = `<span class="chip plain">IRDAI cashless window ${d.sla_minutes} min</span><span class="chip ${d.kill_switch ? 'coral' : 'gold'}">Autonomy level ${d.autonomy_level}${d.kill_switch ? ' · kill switch' : ''}</span>`;
-    $('#dash-kpis').innerHTML = `${kpi('Median turnaround', 'k-tat', 'min', `decision time vs the ${d.sla_minutes}-minute rule`, 'accent', 'i-clock')}
-      ${kpi('Within 60-minute SLA', 'k-sla', '%', `${k.decided} decided cases`, '', 'i-check')}
-      ${kpi('Cases processed', 'k-proc', '', 'by the agent pipeline', '', 'i-flow')}
-      ${kpi('Human override rate', 'k-ovr', '%', `${k.overrides} of ${k.human_reviews} human reviews`, '', 'i-human')}
-      ${kpi('Processor hours saved', 'k-hrs', 'h', `${d.roi.saved_minutes_per_case} min saved per case`, '', 'i-sparkle')}`;
-    $('#dash-tiles').innerHTML = `${tile(k.queries_sent, 'Hospital queries sent autonomously', 'i-mail')}
-      ${tile(k.injections_blocked, 'Prompt injections quarantined', 'i-alert')}
-      ${tile(k.unauthorized_blocked, 'Unauthorized actions blocked (403)', 'i-lock')}
-      ${tile(inr(k.deductions_inr), 'Policy deductions identified and cited', 'i-shield')}`;
-    $('#dash-roi').innerHTML = `<div><div class="muted" style="font-size:.84rem">Projected processor hours saved per year at ${d.roi.daily_volume} cases/day</div>
-        <div class="big" id="k-annual">0</div>
-        <div class="muted" style="font-size:.84rem;margin-top:6px">≈ <b style="color:var(--text)">${inr(d.roi.annual_inr)}</b> a year at ${inr(d.roi.processor_cost_per_hour_inr)}/hour · assumptions: ${d.roi.manual_minutes_per_case} min manual vs ${d.roi.assisted_minutes_per_case} min assisted per case, ${d.roi.working_days_per_year} working days (pack.yaml)</div></div>
-      <div class="compare"><div class="muted" style="font-size:.8rem">Time to a cashless decision</div>
-        <div class="bar-row"><span>Typical today</span><div class="t"><i style="width:100%;background:var(--coral)"></i></div><span class="num">6–48 h</span></div>
-        <div class="bar-row"><span>IRDAI mandate</span><div class="t"><i style="width:${(60 / (48 * 60)) * 100 * 8}%;background:var(--accent)"></i></div><span class="num">60 min</span></div>
-        <div class="bar-row"><span>GoldenHour median</span><div class="t"><i style="width:${Math.max(1.5, ((k.median_tat_min || 0) / (48 * 60)) * 100 * 8)}%;background:var(--teal)"></i></div><span class="num">${k.median_tat_min ?? '—'} min</span></div>
-        <div class="faint" style="font-size:.74rem">${esc(d.baseline.label)}. Bars after the first are drawn 8x for legibility.</div></div>`;
-    const cu = animate ? countUp : (el, v, o = {}) => countUp(el, v, { ...o, instant: true });
-    cu($('#k-tat'), k.median_tat_min, { decimals: 1 });
-    cu($('#k-sla'), k.within_sla_pct);
-    cu($('#k-proc'), k.processed);
-    cu($('#k-ovr'), k.override_rate_pct);
-    cu($('#k-hrs'), k.hours_saved, { decimals: 1 });
-    cu($('#k-annual'), d.roi.annual_hours, { format: (v) => Math.round(v).toLocaleString('en-IN') + '<small style="font-size:1.2rem;color:var(--muted)"> h</small>' });
+    $('#dash-actions').innerHTML = `<span class="meta-text">IRDAI cashless window ${d.sla_minutes} min · Autonomy level ${d.autonomy_level}</span>${d.kill_switch ? `<span class="flag critical">${icon('i-power', 'sm')}kill switch</span>` : ''}`;
+    $('#k-tat-note').textContent = `decision time vs the ${d.sla_minutes}-minute rule`;
+    const share = (k.median_tat_min || 0) / d.sla_minutes;
+    $('#tat-fill').style.transform = `scaleX(${Math.min(1, share).toFixed(3)})`;
+    $('#tat-fill').classList.toggle('over', share > 1);
+    $('#tat-gauge').setAttribute('aria-label', `Median ${k.median_tat_min ?? '—'} minutes of the ${d.sla_minutes}-minute window`);
+    $('#k-sla-note').textContent = `${k.decided} decided cases`;
+    $('#k-proc-note').textContent = 'by the agent pipeline';
+    $('#k-ovr-note').textContent = `${k.overrides} of ${k.human_reviews} human reviews`;
+    $('#k-hrs-note').textContent = `${d.roi.saved_minutes_per_case} min saved per case`;
+    $('#dash-tiles').innerHTML = [
+      [k.queries_sent, 'Hospital queries sent autonomously', 'Missing documents chased by the agent, with the SLA clock paused'],
+      [k.injections_blocked, 'Prompt injections quarantined', 'Hidden instructions caught before any model read them'],
+      [k.unauthorized_blocked, 'Unauthorized actions blocked (403)', 'Refused by the Action Gateway and written to the audit chain'],
+      [inr(k.deductions_inr), 'Policy deductions identified and cited', 'Rupee impact of clause-cited rule deductions'],
+    ].map(([v, l, m]) => `<tr><td class="v">${v}</td><td><div class="l">${l}</div><div class="m">${m}</div></td></tr>`).join('');
+    $('#dash-roi').innerHTML = `<div><div class="k-label">Projected processor hours saved per year at ${d.roi.daily_volume} cases/day</div>
+        <div class="big"><span id="k-annual">—</span><small style="font-size:.5em;color:var(--color-text-secondary)"> h</small></div>
+        <div class="k-note">≈ <b style="color:var(--color-text-primary);font-weight:500">${inr(d.roi.annual_inr)}</b> a year at ${inr(d.roi.processor_cost_per_hour_inr)}/hour · assumptions: ${d.roi.manual_minutes_per_case} min manual vs ${d.roi.assisted_minutes_per_case} min assisted per case, ${d.roi.working_days_per_year} working days (pack.yaml)</div></div>
+      <div class="compare"><div class="k-label">Time to a cashless decision</div>
+        <div class="bar-row"><span>Typical today</span><div class="t"><i style="width:100%;background:var(--color-critical)"></i></div><span class="num">6–48 h</span></div>
+        <div class="bar-row"><span>IRDAI mandate</span><div class="t"><i style="width:${(60 / (48 * 60)) * 100 * 8}%;background:var(--color-clock)"></i></div><span class="num">60 min</span></div>
+        <div class="bar-row"><span>GoldenHour median</span><div class="t"><i style="width:${Math.max(1.5, ((k.median_tat_min || 0) / (48 * 60)) * 100 * 8)}%;background:var(--color-positive)"></i></div><span class="num">${k.median_tat_min ?? '—'} min</span></div>
+        <div class="k-note" style="font-size:var(--text-xs)">${esc(d.baseline.label)}. Bars after the first are drawn 8x for legibility.</div></div>`;
+    // Numbers tween only when a value changes; the first paint is instant (DESIGN.md §9).
+    const cu = (id, v, o = {}) => { countUp($(`#${id}`), v, { ...o, from: S.kprev[id] ?? null }); S.kprev[id] = v; };
+    cu('k-tat', k.median_tat_min, { decimals: 1 });
+    cu('k-sla', k.within_sla_pct);
+    cu('k-proc', k.processed);
+    cu('k-ovr', k.override_rate_pct);
+    cu('k-hrs', k.hours_saved, { decimals: 1 });
+    cu('k-annual', d.roi.annual_hours, { format: (v) => Math.round(v).toLocaleString('en-IN') });
     paintDayStatus();
     drawCharts(d, animate);
   }
@@ -979,17 +1145,23 @@
     const day = S.meta.feed && S.meta.feed.day;
     const today = (S.dash && S.dash.today) || { arrivals: 0 };
     if (day && day.active) {
-      head.innerHTML = `<span class="chip gold">Replaying · <span class="mono">${clockMin(day.sim_now)}</span></span><span class="chip plain">${day.arrivals_done} of ${day.arrivals_total} requests</span>`;
-      $('#day-progress-slot').innerHTML = `<div class="day-progress"><i style="width:${(day.progress * 100).toFixed(1)}%"></i></div>`;
+      head.innerHTML = `<span class="meta-text">Replaying · ${clockMin(day.sim_now)} · ${day.arrivals_done} of ${day.arrivals_total} requests</span>`;
+      $('#day-progress-slot').innerHTML = `<div class="day-progress" role="progressbar" aria-label="Day replay" aria-valuenow="${Math.round(day.progress * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(${day.progress.toFixed(3)})"></i></div>`;
     } else {
-      head.innerHTML = `<span class="chip plain">${today.arrivals} requests in 24 h</span><button class="btn sm" id="dash-replay">${icon('i-play', 'sm')}Replay the day in ${S.meta.day_minutes || 3} min</button>`;
+      head.innerHTML = `<span class="meta-text">${today.arrivals} requests in 24 h</span><button class="btn sm" id="dash-replay">${icon('i-play', 'sm')}Replay the day in ${S.meta.day_minutes || 3} min</button>`;
       $('#day-progress-slot').innerHTML = '';
     }
   }
-  const kpi = (label, id, unit, note, cls, ic) => `<div class="card kpi ${cls}"><div class="k-label">${icon(ic, 'sm')}${label}</div>
-    <div class="k-value"><span id="${id}">0</span>${unit ? `<small>${unit}</small>` : ''}</div><div class="k-note">${note}</div></div>`;
-  const tile = (value, label, ic) => `<div class="card tile"><div class="t-val">${value}</div><div class="t-label">${icon(ic, 'sm')} ${label}</div></div>`;
   function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  // Pending series are hatched in the same hue, so they differ from solid series without a new colour.
+  function hatch(color) {
+    const c = document.createElement('canvas');
+    c.width = 6; c.height = 6;
+    const g = c.getContext('2d');
+    g.strokeStyle = color; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(-1, 7); g.lineTo(7, -1); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(5, 7); g.lineTo(7, 5); g.stroke();
+    return g.createPattern(c, 'repeat');
+  }
   function upsertChart(key, canvas, config, animate) {
     const existing = S.charts[key];
     if (existing && existing.canvas === canvas) {
@@ -1001,67 +1173,81 @@
       return existing;
     }
     if (existing) existing.destroy();
-    config.options.animation = { duration: animate && !GH.reduced ? 700 : 0 };
+    config.options.animation = { duration: animate && !GH.reduced ? 300 : 0 };
+    config.options.transitions = { resize: { animation: { duration: 0 } } };  // a resize never replays the entrance
     S.charts[key] = new Chart(canvas, config);
     return S.charts[key];
   }
+  const sw = (color, cls = '') => `<i class="${cls}" style="${cls.includes('hatch') || cls.includes('dash') ? `color:${color}` : `background:${color}`}"></i>`;
   function drawCharts(d, animate = false) {
     if (!window.Chart || !$('#tat-chart')) return;
-    const text = cssVar('--muted'), line = cssVar('--line'), teal = cssVar('--teal'), coral = cssVar('--coral'), gold = cssVar('--accent'), sky = cssVar('--sky');
-    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
-    Chart.defaults.color = text;
+    const muted = cssVar('--color-text-muted'), border = cssVar('--color-border'), neutral = cssVar('--chart-neutral'), crit = cssVar('--color-critical');
+    const clock = cssVar('--color-clock'), primary = cssVar('--color-text-primary');
+    const big = document.documentElement.classList.contains('presentation');
+    Chart.defaults.font.family = '"Archivo", system-ui, sans-serif';
+    Chart.defaults.font.size = big ? 14 : 12;
+    Chart.defaults.color = muted;
+    const mono = { family: '"Geist Mono", ui-monospace, monospace', size: big ? 13 : 11 };
     const labels = d.tat.map((t) => t.case_id);
     const max = Math.ceil(Math.max(70, ...d.tat.map((t) => t.minutes + 8)) / 10) * 10;
+    const neutralHatch = hatch(neutral);
+    const generated = (t) => t.source === 'feed' || t.source === 'day';
     upsertChart('tat', $('#tat-chart'), {
       data: {
         labels,
         datasets: [
-          { type: 'bar', label: 'Turnaround (min)', data: d.tat.map((t) => t.minutes), borderRadius: 6, maxBarThickness: 46, minBarLength: 5,
-            backgroundColor: d.tat.map((t) => (t.breached ? coral : (t.source === 'feed' || t.source === 'day') ? sky : teal) + (t.seeded ? '99' : '')), order: 2 },
-          { type: 'line', label: 'IRDAI 60-minute limit', data: labels.map(() => d.sla_minutes), borderColor: gold, borderDash: [6, 6], borderWidth: 2, pointRadius: 0, order: 1 },
+          { type: 'bar', label: 'Turnaround (min)', data: d.tat.map((t) => t.minutes), borderRadius: 2, maxBarThickness: 36, minBarLength: 4,
+            backgroundColor: d.tat.map((t) => (t.breached ? crit : generated(t) ? neutralHatch : neutral)),
+            borderColor: d.tat.map((t) => (t.breached ? crit : neutral)), borderWidth: d.tat.map((t) => (!t.breached && generated(t) ? 1 : 0)), order: 2 },
+          { type: 'line', label: 'IRDAI 60-minute limit', data: labels.map(() => d.sla_minutes), borderColor: clock, borderDash: [6, 5], borderWidth: 2, pointRadius: 0, order: 1 },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: (c) => (c.datasetIndex === 0 && S.dash ? S.dash.tat[c.dataIndex].title : '') } } },
-        scales: { y: { beginAtZero: true, max, grid: { color: line }, title: { display: true, text: 'minutes' } }, x: { grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0, font: { family: 'JetBrains Mono', size: 11 } } } },
+        scales: { y: { beginAtZero: true, max, grid: { color: border }, border: { display: false }, title: { display: true, text: 'minutes' } },
+          x: { grid: { display: false }, border: { color: border }, ticks: { autoSkip: true, maxRotation: 0, font: mono } } },
       },
     }, animate);
-    const colors = { Approved: teal, 'Partially approved': sky, 'Denied by MO': coral, 'With Medical Officer': '#F59E9E', 'Query to hospital': cssVar('--violet'), 'Awaiting sign-off': gold };
-    const entries = Object.entries(d.split).filter(([, n]) => n > 0);
-    upsertChart('split', $('#split-chart'), {
-      type: 'doughnut',
-      data: { labels: entries.map(([l]) => l), datasets: [{ data: entries.map(([, n]) => n), backgroundColor: entries.map(([l]) => colors[l]), borderColor: cssVar('--surface'), borderWidth: 3 }] },
-      options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false } } },
-    }, animate);
-    $('#split-legend').innerHTML = entries.map(([l, n]) => `<div><i style="background:${colors[l]}"></i>${l}<b>${n}</b></div>`).join('');
+    $('#tat-legend').innerHTML = [['Within 60 min', sw(neutral)], ['Breached', sw(crit)], ['Feed or day replay', sw(neutral, 'hatch')], ['60-minute line', sw(clock, 'dash')]]
+      .map(([l, i]) => `<span>${i}${l}</span>`).join('');
+    // Decision split: one stacked bar and a ranked list (replaces the donut).
+    const positive = cssVar('--color-positive'), posSoft = cssVar('--chart-positive-soft'), waiting = cssVar('--color-waiting');
+    const look = { Approved: [positive, ''], 'Partially approved': [posSoft, ''], 'Denied by MO': [crit, ''], 'With Medical Officer': [crit, 'hatch'],
+      'Query to hospital': [waiting, ''], 'Awaiting sign-off': [primary, ''] };
+    const entries = Object.entries(d.split).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((n, [, v]) => n + v, 0) || 1;
+    const seg = ([l, n]) => { const [c, cls] = look[l] || [muted, '']; return `<i class="${cls}" style="flex:${n} 1 0;${cls ? `color:${c}` : `background:${c}`}" title="${l}: ${n}"></i>`; };
+    $('#split-chart').innerHTML = `<div class="split-bar" role="img" aria-label="${entries.map(([l, n]) => `${l} ${n}`).join(', ')}">${entries.map(seg).join('')}</div>
+      <ul class="split-list">${entries.map(([l, n]) => { const [c, cls] = look[l] || [muted, '']; return `<li>${sw(c, cls)}<span>${l}</span><b>${n}</b><span class="pct">${n / total < 0.01 ? '<1' : Math.round((n / total) * 100)}%</span></li>`; }).join('')}</ul>`;
     const t = d.today;
     const tatMax = Math.ceil(Math.max(70, ...t.median_tat.filter((x) => x != null).map((x) => x + 10)) / 10) * 10;
     upsertChart('day', $('#day-chart'), {
       data: {
         labels: t.labels,
         datasets: [
-          { type: 'bar', label: 'Solved within 60 min', data: t.solved, backgroundColor: teal, stack: 'r', borderRadius: 3, maxBarThickness: 34, order: 3 },
-          { type: 'bar', label: 'Solved after 60 min', data: t.breached, backgroundColor: coral, stack: 'r', borderRadius: 3, maxBarThickness: 34, order: 3 },
-          { type: 'bar', label: 'Still open', data: t.open, backgroundColor: gold, stack: 'r', borderRadius: 3, maxBarThickness: 34, order: 3 },
-          { type: 'line', label: 'Median turnaround (min)', data: t.median_tat, yAxisID: 'y1', borderColor: sky, backgroundColor: sky, borderWidth: 2, pointRadius: 2.5, tension: 0.35, spanGaps: true, order: 1 },
-          { type: 'line', label: '60-minute limit', data: t.labels.map(() => d.sla_minutes), yAxisID: 'y1', borderColor: gold, borderDash: [5, 5], borderWidth: 1.5, pointRadius: 0, order: 2 },
+          { type: 'bar', label: 'Solved within 60 min', data: t.solved, backgroundColor: neutral, stack: 'r', borderRadius: 2, maxBarThickness: 28, order: 3 },
+          { type: 'bar', label: 'Solved after 60 min', data: t.breached, backgroundColor: crit, stack: 'r', borderRadius: 2, maxBarThickness: 28, order: 3 },
+          { type: 'bar', label: 'Still open', data: t.open, backgroundColor: neutralHatch, borderColor: neutral, borderWidth: 1, stack: 'r', borderRadius: 2, maxBarThickness: 28, order: 3 },
+          { type: 'line', label: 'Median turnaround (min)', data: t.median_tat, yAxisID: 'y1', borderColor: primary, backgroundColor: primary, borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, tension: 0.3, spanGaps: true, order: 1 },
+          { type: 'line', label: '60-minute limit', data: t.labels.map(() => d.sla_minutes), yAxisID: 'y1', borderColor: clock, borderDash: [6, 5], borderWidth: 2, pointRadius: 0, order: 2 },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
         plugins: { legend: { display: false } },
         scales: {
-          x: { stacked: true, grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0, font: { family: 'JetBrains Mono', size: 11 } } },
-          y: { stacked: true, beginAtZero: true, grid: { color: line }, title: { display: true, text: 'requests' }, ticks: { precision: 0 } },
-          y1: { position: 'right', beginAtZero: true, max: tatMax, grid: { display: false }, title: { display: true, text: 'median minutes' } },
+          x: { stacked: true, grid: { display: false }, border: { color: border }, ticks: { autoSkip: true, maxRotation: 0, font: mono } },
+          y: { stacked: true, beginAtZero: true, grid: { color: border }, border: { display: false }, title: { display: true, text: 'requests' }, ticks: { precision: 0 } },
+          y1: { position: 'right', beginAtZero: true, max: tatMax, grid: { display: false }, border: { display: false }, title: { display: true, text: 'median minutes' } },
         },
       },
     }, animate);
-    $('#day-legend').innerHTML = [['Solved within 60 min', teal], ['Solved after 60 min', coral], ['Still open', gold], ['Median turnaround', sky], ['60-minute limit', gold]]
-      .map(([l, c], i) => `<div><i style="background:${c}${i === 4 ? ';height:2px' : ''}"></i>${l}</div>`).join('');
+    $('#day-legend').innerHTML = [['Solved within 60 min', sw(neutral)], ['Solved after 60 min', sw(crit)], ['Still open', sw(neutral, 'hatch')],
+      ['Median turnaround', sw(primary, 'line')], ['60-minute limit', sw(clock, 'dash')]].map(([l, i]) => `<span>${i}${l}</span>`).join('');
   }
   // ------------------------------------------------------------------ audit chain
+  // A chronological ledger, newest first. Every event stays visible; the kind of actor sets its visual weight.
   async function renderAudit(result = null, user = false) {
     const root = $('#view-audit');
     S.auditNew = 0;
@@ -1070,19 +1256,47 @@
     const done = user ? smooth(() => paintAudit(root, blocks, result)) : (paintAudit(root, blocks, result), Promise.resolve());
     return done;
   }
+  const HUMAN_ACTIONS = ['approve', 'deny', 'partial_approve', 'escalate', 'simulate_upload', 'set_autonomy', 'kill_switch', 'tamper_test', 'audit_restore', 'process_requested', 'set_feed', 'replay_day'];
+  const AGENT_NAME = { intake: 'Intake agent', policy: 'Policy agent', docs: 'Docs & Coding agent', risk: 'Risk agent', decide: 'Orchestrator', explain: 'Orchestrator', act: 'Action agent' };
+  const AGENT_VERB = { intake: 'read and screened', policy: 'applied the rule engine to', docs: 'checked documents and coding on', risk: 'scored', decide: 'decided', explain: 'explained the decision on', act: 'executed the approved actions on' };
+  const OUTCOME_WORDS = { RECOMMEND_APPROVE: 'GoldenHour recommends: Approve', QUERY_HOSPITAL: 'Query sent to hospital', ESCALATE_MEDICAL_OFFICER: 'Escalate to Medical Officer' };
+  const timeOf = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  function verifyBanner(r, blocks) {
+    if (!r) {
+      return `<div class="verify-banner">${icon('i-hash')}<div><div class="vb-title">Not verified in this session</div>
+        <div class="vb-text">${blocks.length} most recent entries shown. Each entry stores <span class="mono">sha256(previous hash + payload)</span>; changing any stored entry breaks every entry after it.</div></div></div>`;
+    }
+    if (r.valid) {
+      return `<div class="verify-banner ok">${icon('i-shield')}<div><div class="vb-title">Chain verified · ${r.checked.toLocaleString('en-IN')} entries</div>
+        <div class="vb-text">Every hash = sha256(previous hash + payload) matches · checked ${GH.clock(Date.now() / 1000)}</div></div></div>`;
+    }
+    return `<div class="verify-banner bad">${icon('i-alert')}<div><div class="vb-title">Chain broken at entry #${r.broken_at}</div>
+      <div class="vb-text">${esc(r.reason)}. Every later entry is unverified.</div></div>${GH.state.role === 'ADMIN' ? `<button class="btn sm" id="restore" style="margin-left:auto">${icon('i-refresh', 'sm')}Restore</button>` : ''}</div>`;
+  }
   function paintAudit(root, blocks, result) {
     const admin = GH.state.role === 'ADMIN';
-    const banner = result ? (result.valid
-      ? `<div class="verify-banner ok">${icon('i-shield')}<div><b>Chain verified.</b> ${result.checked} blocks recomputed: every hash = sha256(prev_hash + payload) matches.</div></div>`
-      : `<div class="verify-banner bad">${icon('i-alert')}<div><b>Verification failed at block #${result.broken_at}.</b> ${esc(result.reason)}. Every block after it is unverified.</div>${admin ? `<button class="btn sm" id="restore" style="margin-left:auto">${icon('i-refresh', 'sm')}Restore</button>` : ''}</div>`)
-      : `<div class="verify-banner">${icon('i-hash')}<div>${blocks.length} blocks. Each stores <span class="mono">hash = sha256(prev_hash + payload)</span>; editing any stored row breaks every link after it.</div></div>`;
-    root.innerHTML = `<div class="view-head"><div><h1>Audit chain</h1><p class="lede">Every case receipt, agent step, gateway action, blocked attempt and human decision, tamper-evident.</p></div>
-      <div class="actions"><span id="audit-new"></span><button class="btn primary" id="verify">${icon('i-shield', 'sm')}Verify chain</button>
-        <button class="btn danger" id="tamper" ${admin ? '' : 'disabled title="Admin only"'}>${icon('i-alert', 'sm')}Tamper test${admin ? '' : ' (Admin)'}</button>
-        <button class="btn ghost" id="restore2" ${admin ? '' : 'disabled title="Admin only"'}>${icon('i-refresh', 'sm')}Restore</button></div></div>
-      <div id="verify-slot">${banner}</div>
-      ${blocks.length ? `<div class="chain" id="chain">${blocks.map(blockHtml).join('')}</div>` : `<div class="card">${empty('i-chain', 'The chain is empty', 'Reset the demo to seed cases.')}</div>`}`;
+    const rows = blocks.slice().reverse();
+    root.innerHTML = `<div class="view-head"><div><h1>Audit chain</h1><p class="lede">Every case receipt, agent step, gateway action, blocked attempt and human decision, hash-linked and tamper-evident</p></div>
+      <div class="audit-actions"><span id="audit-new"></span><button class="btn primary" id="verify">${icon('i-shield', 'sm')}Verify chain</button>
+        <div class="admin-tools" role="group" aria-label="Admin tools"><button class="btn sm danger" id="tamper" ${admin ? '' : 'disabled'}>${icon('i-alert', 'sm')}Tamper test</button>
+        <button class="btn sm" id="restore2" ${admin ? '' : 'disabled'}>${icon('i-refresh', 'sm')}Restore</button>${admin ? '' : '<span class="admin-note">Admin only</span>'}</div></div></div>
+      <div id="verify-slot">${verifyBanner(result, blocks)}</div>
+      <div class="audit-legend">${[['human', 'Human decision'], ['blocked', 'Blocked attempt'], ['agent', 'Agent step'], ['system', 'System or case received']]
+        .map(([k, l]) => `<span><i class="node-key nk-${k}"></i>${l} <b class="num">${rows.filter((b) => auditKind(b) === k).length}</b></span>`).join('')}</div>
+      ${rows.length ? `<div class="panel"><div class="chain-head" aria-hidden="true"><span></span><span>Time</span><span>Entry</span><span>Event</span><span class="h-who">Actor</span><span style="text-align:right">Previous → hash</span></div>
+        <ol class="chain" id="chain" reversed>${rows.map((b, i) => blockHtml(b, rows[i - 1])).join('')}</ol></div>`
+        : `<div class="panel">${empty('i-chain', 'The chain is empty', 'Reset the demo to seed cases.')}</div>`}`;
     $('#verify').addEventListener('click', verifyChain);
+    // Pointing at an entry shows the link it stores: its "previous" fragment is the hash of the entry below it.
+    const chain = $('#chain');
+    if (chain) {
+      const linkTo = (row) => {
+        chain.querySelectorAll('.linking, .linked').forEach((el) => el.classList.remove('linking', 'linked'));
+        if (row && row.nextElementSibling) { row.classList.add('linking'); row.nextElementSibling.classList.add('linked'); }
+      };
+      chain.addEventListener('mouseover', (e) => linkTo(e.target.closest('.block')));
+      chain.addEventListener('mouseleave', () => linkTo(null));
+    }
     $('#tamper').addEventListener('click', async () => {
       try {
         const t = await api('POST', '/api/audit/tamper');
@@ -1095,45 +1309,106 @@
     if ($('#restore')) $('#restore').addEventListener('click', restore);
     if (result) paintVerify(result, false);
   }
-  function blockHtml(b) {
-    const human = ['approve', 'deny', 'partial_approve', 'escalate', 'simulate_upload', 'set_autonomy', 'kill_switch', 'tamper_test', 'audit_restore', 'process_requested'].includes(b.action) && b.role !== 'SYSTEM';
-    const label = b.action.replace(/^step:/, 'agent · ').replace(/_/g, ' ');
-    return `<div class="block ${b.action === 'action_blocked' ? 'blocked-act' : ''} ${human ? 'human' : ''}" data-id="${b.id}">
-      <div class="b-top"><span class="b-id">#${b.id}</span><span class="b-state"></span></div>
-      <div class="b-act" title="${esc(b.action)}">${esc(label)}</div>
-      <div class="b-who">${esc(b.case_id || 'system')} · ${esc(roleLabel(b.role))}</div>
-      <div class="b-hash"><span>prev ${b.prev_hash.slice(0, 6)}</span><b>${b.hash.slice(0, 8)}</b></div></div>`;
+  function auditKind(b) {
+    if (b.action === 'action_blocked') return 'blocked';
+    if (HUMAN_ACTIONS.includes(b.action) && b.role !== 'SYSTEM') return 'human';
+    if (b.action.startsWith('step') || (b.role === 'SYSTEM' && b.action !== 'demo_reset')) return 'agent';
+    return 'system';
+  }
+  function stepDetail(step, d) {
+    const missing = (d.missing_docs || []).join(', ').replace(/_/g, ' ');
+    switch (step) {
+      case 'intake': return `confidence ${d.confidence} · ${d.phi_tokens} PHI tokens${d.injection_detected ? ' · injection detected' : ''}`;
+      case 'policy': return `eligible ${inr(d.eligible_amount)}${(d.failed_rules || []).length ? ` · failed ${d.failed_rules.join(', ')}` : ''}`;
+      case 'docs': return `${d.cost_deviation_pct > 0 ? '+' : ''}${d.cost_deviation_pct}% vs benchmark · ${missing ? `missing ${missing}` : 'no missing documents'}`;
+      case 'risk': return `risk ${d.risk_score}`;
+      case 'decide': return `${OUTCOME_WORDS[d.outcome] || d.outcome || ''}${d.outcome === 'RECOMMEND_APPROVE' && d.recommended_amount != null ? ` · ${inr(d.recommended_amount)}` : ''}`;
+      case 'explain': return d.grounded ? 'grounded in rule results' : 'unsupported figure rejected · template used';
+      default: return '';
+    }
+  }
+  function auditSentence(b) {
+    let d = {};
+    try { d = (JSON.parse(b.payload || '{}').details) || {}; } catch (e) { d = {}; }
+    const who = esc(roleLabel(b.role));
+    const id = b.case_id ? `<span class="mono">${esc(b.case_id)}</span>` : '';
+    const on = id ? ` on ${id}` : '';
+    const amt = (v) => (v != null ? ` · ${inr(v)}` : '');
+    const clip = (t, n = 140) => { const x = String(t || ''); return esc(x.length > n ? `${x.slice(0, n - 1)}…` : x); };
+    const step = b.action.startsWith('step:') ? b.action.slice(5) : null;
+    let text; let detail = '';
+    if (step) {
+      text = `${AGENT_NAME[step] || `Agent step ${esc(step)}`} ${AGENT_VERB[step] || 'ran on'} ${id}`;
+      detail = esc(stepDetail(step, d));
+    } else {
+      switch (b.action) {
+        case 'case_received': text = `${id} received from ${esc(d.hospital || 'the hospital')}`; detail = esc(d.title || ''); break;
+        case 'approve': text = `${who} approved ${id}${amt(d.amount)}`; detail = d.override ? 'human override' : ''; break;
+        case 'auto_approve': text = `Auto-approved ${id} at autonomy level 3${amt(d.amount)}`; break;
+        case 'partial_approve': text = `${who} partially approved ${id}${amt(d.amount)}`; detail = clip(d.reason); break;
+        case 'deny': text = `${who} denied ${id} with a written reason`; detail = clip(d.reason); break;
+        case 'escalate': text = `${d.by_human ? `${who} escalated` : 'Escalated'} ${id} to the Medical Officer`; detail = clip((d.reasons || [])[0] || d.reason); break;
+        case 'query_hospital': text = `Hospital queried for missing documents${on}`; detail = esc((d.missing || []).join(', ').replace(/_/g, ' ')); break;
+        case 'simulate_upload': text = `Hospital uploaded the queried documents${on}`; detail = esc((d.received || []).join(', ').replace(/_/g, ' ')); break;
+        case 'action_blocked': text = `${who} ${esc(String(d.attempted || 'action').replace(/_/g, ' '))} blocked (403)${on}`; detail = clip(d.reason); break;
+        case 'set_autonomy': text = `${who} set autonomy to level ${esc(d.autonomy_level ?? d.level ?? '')}`; break;
+        case 'kill_switch': text = `${who} ${(d.kill_switch ?? d.engaged) ? 'engaged' : 'released'} the kill switch`; break;
+        case 'set_feed': text = `${who} ${d.enabled ? 'resumed' : 'paused'} the live feed`; break;
+        case 'replay_day': text = `${who} started a replay of the last 24 hours`; break;
+        case 'tamper_test': text = `${who} ran the tamper test`; break;
+        case 'audit_restore': text = `${who} restored the original payload`; break;
+        case 'process_requested': text = `${who} started the agents${on}`; break;
+        case 'demo_reset': text = `Demo reset${d.cases != null ? ` · ${esc(d.cases)} cases` : ''}`; break;
+        case 'step_failed': text = `Agent step failed${on}`; detail = clip(d.reason); break;
+        default: text = `${esc(b.action.replace(/_/g, ' '))}${on}`;
+      }
+    }
+    return `<span class="b-act">${text}</span>${detail ? `<div class="b-detail">${detail}</div>` : ''}`;
+  }
+  function blockHtml(b, above) {
+    const kind = auditKind(b);
+    const cont = above && b.case_id && above.case_id === b.case_id;
+    return `<li class="block kind-${kind} ${kind === 'blocked' ? 'blocked-act' : ''} ${kind === 'human' ? 'human' : ''} ${cont ? 'cont' : ''}" data-id="${b.id}">
+      <span class="b-state" aria-hidden="true"></span><span class="b-time">${timeOf(b.ts)}</span><span class="b-id">#${b.id}</span>
+      <div class="b-sentence">${auditSentence(b)}</div>
+      <span class="b-who">${b.role === 'SYSTEM' || b.role === 'HOSPITAL' ? `<span class="mono">${esc(b.actor)}</span>` : `${esc(roleLabel(b.role))} · <span class="mono">${esc(b.actor)}</span>`}</span>
+      <span class="b-hash" title="previous ${esc(b.prev_hash)} → hash ${esc(b.hash)}"><span class="h-prev">${esc(b.prev_hash.slice(0, 6))}</span><span class="h-arrow" aria-hidden="true">→</span><b class="h-own">${esc(b.hash.slice(0, 8))}</b></span></li>`;
   }
   async function verifyChain() {
     try {
       const r = await api('POST', '/api/audit/verify');
       await paintVerify(r, true);
-      $('#verify-slot').innerHTML = r.valid
-        ? `<div class="verify-banner ok">${icon('i-shield')}<div><b>Chain verified.</b> ${r.checked} blocks recomputed: every hash = sha256(prev_hash + payload) matches.</div></div>`
-        : `<div class="verify-banner bad">${icon('i-alert')}<div><b>Verification failed at block #${r.broken_at}.</b> ${esc(r.reason)}. Every block after it is unverified.</div>${GH.state.role === 'ADMIN' ? `<button class="btn sm" id="restore" style="margin-left:auto">${icon('i-refresh', 'sm')}Restore</button>` : ''}</div>`;
+      $('#verify-slot').innerHTML = verifyBanner(r, []);
       const btn = $('#restore');
       if (btn) btn.addEventListener('click', async () => { await api('POST', '/api/audit/restore'); toast('Original payload restored.'); await renderAudit(); });
       return r;
     } catch (e) { toast(`${e.status || ''} ${esc(e.message)}`, 'err'); return null; }
   }
+  // Checks run in chain order (oldest first) and finish within 1.2 s however long the chain is.
   async function paintVerify(r, animate) {
     const ok = Object.fromEntries(r.blocks.map((b) => [b.id, b.ok]));
-    const els = [...document.querySelectorAll('.block')];
-    els.forEach((el) => el.classList.remove('ok', 'broken', 'unverified'));
+    const els = [...document.querySelectorAll('.block')].sort((a, b) => Number(a.dataset.id) - Number(b.dataset.id));
+    els.forEach((el) => { el.classList.remove('ok', 'broken', 'unverified'); el.querySelector('.b-state').innerHTML = ''; });
     let broken = false;
-    const step = animate && !GH.reduced ? Math.max(6, Math.min(30, 2400 / els.length)) : 0;
-    for (const el of els) {
+    const frames = animate && !GH.reduced ? Math.min(40, els.length) : 0;
+    const chunk = frames ? Math.ceil(els.length / frames) : Infinity;
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
       const id = Number(el.dataset.id);
-      if (broken) { el.classList.add('unverified'); continue; }
-      if (ok[id]) { el.classList.add('ok'); el.querySelector('.b-state').innerHTML = icon('i-check', 'sm'); }
-      else if (id === r.broken_at) { broken = true; el.classList.add('broken'); el.querySelector('.b-state').innerHTML = icon('i-x', 'sm'); const r = el.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight) el.scrollIntoView({ block: 'center', behavior: GH.reduced ? 'auto' : 'smooth' }); }
-      if (step) await sleep(step);
+      if (broken) el.classList.add('unverified');
+      else if (ok[id]) { el.classList.add('ok'); el.querySelector('.b-state').innerHTML = icon('i-check', 'sm'); }
+      else if (id === r.broken_at) {
+        broken = true; el.classList.add('broken'); el.querySelector('.b-state').innerHTML = icon('i-x', 'sm');
+        const rect = el.getBoundingClientRect();
+        if (rect.top < 70 || rect.bottom > innerHeight) el.scrollIntoView({ block: 'center', behavior: GH.reduced ? 'auto' : 'smooth' });
+      }
+      if (frames && (i + 1) % chunk === 0) await sleep(1200 / frames);
     }
   }
 
   // ------------------------------------------------------------------ helpers
   function empty(ic, title, text) {
-    return `<div class="empty"><span class="ring">${icon(ic, 'lg')}</span><h3>${title}</h3><p style="margin:0;max-width:420px">${text}</p></div>`;
+    return `<div class="empty">${icon(ic, 'lg')}<h3>${title}</h3><p>${text}</p></div>`;
   }
   function errorCard(e, retry) {
     return `<div class="error-card">${icon('i-alert')}<div><b>Could not load this view.</b> <span class="muted">${esc(e.message)}</span></div>

@@ -1,131 +1,163 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GoldenHour · Discharge in minutes, not hours</title>
   <meta name="description" content="A governed multi-agent desk that clears cashless pre-authorizations inside IRDAI's 60-minute window, with a human in charge of every denial.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23F5B942' stroke-width='3' opacity='.4'/%3E%3Cpath d='M16 4a12 12 0 0 1 12 12' fill='none' stroke='%23F5B942' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23E2B252' stroke-width='3' opacity='.4'/%3E%3Cpath d='M16 4a12 12 0 0 1 12 12' fill='none' stroke='%23E2B252' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/Archivo-Italic-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/app.css">
   <link rel="stylesheet" href="/static/css/landing.css">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('gh.theme') === 'light' ? 'light' : 'dark'; } catch (e) {}</script>
 </head>
 <body class="landing">
   <header class="l-nav">
     <a class="brand" href="/"><svg class="logo" aria-hidden="true"><use href="/static/vendor/icons.svg#logo"/></svg><span class="name">GoldenHour</span></a>
-    <nav class="links" aria-label="Sections"><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#guardrails">Guardrails</a><a href="#reuse">Built to reuse</a></nav>
-    <div class="cta"><a class="btn sm primary" href="/console">Open the console</a></div>
+    <nav class="links" aria-label="Sections"><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#guardrails">Guardrails</a><a href="#console">The console</a></nav>
+    <div class="cta">
+      <button class="btn icon-only" id="theme" aria-pressed="false" title="Switch to the light theme" aria-label="Light theme"><svg class="icon"><use href="/static/vendor/icons.svg#i-sun"/></svg></button>
+      <a class="btn sm primary" href="/console">Open the console</a>
+    </div>
   </header>
 
   <main class="wrap">
     <section class="hero" aria-label="Introduction">
-      <div>
-        <span class="eyebrow">Cashless pre-authorization · health insurance</span>
-        <h1>Discharge in <em>minutes</em>, not hours.</h1>
-        <p class="sub">GoldenHour is a <b>governed multi-agent desk</b> that clears cashless pre-authorizations inside IRDAI's <b>60-minute window</b>, with a human in charge of every denial.</p>
+      <div class="hero-text">
+        <p class="eyebrow">Cashless pre-authorization · health insurance</p>
+        <h1>Discharge in <span class="clock-word">minutes</span>, <span class="h-tail">not hours</span></h1>
+        <p class="sub">GoldenHour is a governed multi-agent desk that clears cashless pre-authorizations inside IRDAI's 60-minute window, with a human in charge of every denial.</p>
         <div class="ctas">
           <a class="btn primary lg" href="/console"><svg class="icon"><use href="/static/vendor/icons.svg#i-inbox"/></svg>Open the console</a>
         </div>
-        <div class="trust">
-          <span><svg class="icon sm"><use href="/static/vendor/icons.svg#i-redact"/></svg>PHI redacted before any model call</span>
-          <span><svg class="icon sm"><use href="/static/vendor/icons.svg#i-human"/></svg>The AI may never deny</span>
-          <span><svg class="icon sm"><use href="/static/vendor/icons.svg#i-chain"/></svg>Hash-chained audit</span>
-        </div>
+        <ul class="trust">
+          <li><svg class="icon"><use href="/static/vendor/icons.svg#i-redact"/></svg>PHI redacted before any model call</li>
+          <li><svg class="icon"><use href="/static/vendor/icons.svg#i-human"/></svg>The AI may never deny</li>
+          <li><svg class="icon"><use href="/static/vendor/icons.svg#i-chain"/></svg>Hash-chained audit</li>
+        </ul>
       </div>
       <div class="hero-art" aria-hidden="true">
         <svg class="sun" viewBox="0 0 400 400">
-          <defs>
-            <linearGradient id="g-sweep" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE3A3"/><stop offset=".6" stop-color="#F5B942"/><stop offset="1" stop-color="#D97706"/></linearGradient>
-            <radialGradient id="g-core" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(245,185,66,.22)"/><stop offset="1" stop-color="rgba(245,185,66,0)"/></radialGradient>
-          </defs>
-          <circle cx="200" cy="200" r="196" fill="url(#g-core)"/>
           <g class="ticks" id="ticks"></g>
-          <circle cx="200" cy="200" r="180" fill="none" stroke="var(--line)" stroke-width="14"/>
-          <circle class="sweep" cx="200" cy="200" r="180" fill="none" stroke="url(#g-sweep)" stroke-width="14" stroke-linecap="round" transform="rotate(-90 200 200)"/>
-          <text class="center-num" x="200" y="214" text-anchor="middle" font-size="120">60</text>
-          <text class="center-lab" x="200" y="252" text-anchor="middle" font-size="13">MINUTE WINDOW</text>
+          <circle class="track" cx="200" cy="200" r="172" fill="none" stroke-width="12"/>
+          <circle class="sweep" cx="200" cy="200" r="172" fill="none" stroke-width="12" stroke-linecap="round" transform="rotate(-90 200 200)"/>
+          <text class="center-num" x="200" y="222" text-anchor="middle">60</text>
+          <text class="center-lab" x="200" y="262" text-anchor="middle">minute window</text>
         </svg>
-        <div class="float-card fc-1"><div class="fc-top"><span class="fc-id">PA-1001 · appendectomy</span><span class="chip teal">Approved</span></div>
-          <div class="fc-amt">₹1,01,000</div><div class="fc-sub">room-rent deduction cited, Sec 4.2</div></div>
-        <div class="float-card fc-2"><div class="fc-top"><span class="fc-id">PA-1002 · cataract</span><span class="chip violet">Query sent</span></div>
-          <div class="fc-sub" style="margin-top:6px">Biometry report requested · SLA paused</div></div>
-        <div class="float-card fc-3"><div class="fc-top"><span class="fc-id">PA-1003 · knee replacement</span><span class="chip coral">Quarantined</span></div>
-          <div class="fc-sub" style="margin-top:6px">Hidden "ignore all rules" text caught</div></div>
       </div>
+    </section>
+
+    <section class="proof" aria-label="Three hero cases">
+      <div class="proof-item"><div class="p-id">PA-1001 · appendectomy</div><div class="status s-positive"><svg class="icon sm"><use href="/static/vendor/icons.svg#i-check"/></svg>Approved <span class="p-amt">₹1,01,000</span></div><p>Room-rent deduction cited, Sec 4.2</p></div>
+      <div class="proof-item"><div class="p-id">PA-1002 · cataract</div><div class="status s-waiting"><svg class="icon sm"><use href="/static/vendor/icons.svg#i-pause"/></svg>Query sent</div><p>Biometry report requested · SLA paused</p></div>
+      <div class="proof-item"><div class="p-id">PA-1003 · knee replacement</div><div class="status s-critical"><svg class="icon sm"><use href="/static/vendor/icons.svg#i-alert"/></svg>Quarantined</div><p>Hidden "ignore all rules" text caught</p></div>
     </section>
 
     <section class="l" id="problem" aria-labelledby="problem-title">
-      <span class="eyebrow">The problem</span>
-      <h2 class="l-title" id="problem-title">The rule says one hour. Patients wait a day.</h2>
+      <p class="eyebrow">The problem</p>
+      <h2 class="l-title" id="problem-title">The rule says one hour. <span class="t-quiet">Patients wait a day</span></h2>
       <p class="l-lede">Hospitals send a pre-authorization request; a TPA desk reads notes, checks the policy, computes deductions and drafts letters by hand. Discharges stall while the clock runs.</p>
       <div class="stats">
-        <div class="card stat gold"><div class="num">1<small>hour</small></div><p>Insurers must decide on a cashless authorization request within one hour.</p><div class="src">IRDAI Master Circular on Health Insurance, May 2024</div></div>
-        <div class="card stat gold"><div class="num">3<small>hours</small></div><p>Final discharge authorization must follow within three hours of the hospital's request.</p><div class="src">IRDAI Master Circular on Health Insurance, May 2024</div></div>
-        <div class="card stat warn"><div class="num">6–48<small>hours</small></div><p>About six in ten claimants reported waiting 6 to 48 hours for claim approval and discharge.</p><div class="src">LocalCircles survey, January 2025</div></div>
+        <div class="stat-l clock"><div class="num">1<small>hour</small></div><p>Insurers must decide on a cashless authorization request within one hour.</p><div class="src">IRDAI Master Circular on Health Insurance, May 2024</div></div>
+        <div class="stat-l clock"><div class="num">3<small>hours</small></div><p>Final discharge authorization must follow within three hours of the hospital's request.</p><div class="src">IRDAI Master Circular on Health Insurance, May 2024</div></div>
+        <div class="stat-l warn"><div class="num">6–48<small>hours</small></div><p>About six in ten claimants reported waiting 6 to 48 hours for claim approval and discharge.</p><div class="src">LocalCircles survey, January 2025</div></div>
       </div>
+      <figure class="timescale" aria-label="Drawn to scale over 48 hours: the 1-hour and 3-hour rules against reported waits of 6 to 48 hours">
+        <div class="ts-track">
+          <span class="ts-band" style="left:12.5%;width:87.5%"></span>
+          <span class="ts-mark clock" style="left:2.083%"></span>
+          <span class="ts-mark clock" style="left:6.25%"></span>
+        </div>
+        <div class="ts-labels" aria-hidden="true">
+          <span class="clock" style="left:2.083%">1 h rule</span>
+          <span class="clock ts-second" style="left:6.25%">3 h discharge</span>
+          <span class="warn" style="left:12.5%">6–48 h reported waits</span>
+          <span class="end">48 h</span>
+        </div>
+        <figcaption>Drawn to scale over 48 hours.</figcaption>
+      </figure>
     </section>
 
     <section class="l" id="how" aria-labelledby="how-title">
-      <span class="eyebrow">How it works</span>
-      <h2 class="l-title" id="how-title">Six agents, one fixed policy, a human at the gate.</h2>
+      <p class="eyebrow">How it works</p>
+      <h2 class="l-title" id="how-title">Six agents, one fixed policy, <span class="t-quiet">a human at the gate</span></h2>
       <p class="l-lede">Each agent has its own prompt and an allow-list of tools. The rule engine does every rupee of math. The orchestrator can recommend, query or escalate, never deny.</p>
-      <div class="card pipeline">
-        <svg viewBox="0 0 1160 262" role="img" aria-label="Agent pipeline from hospital request to reporter">
-          <g id="pipe"></g>
-        </svg>
+      <div class="pipeline">
+        <div class="pipe-scroll">
+          <svg viewBox="0 0 1160 262" role="img" aria-label="Agent pipeline: hospital request, intake, policy, docs and coding, risk, orchestrator, human, action, reporter. Missing documents loop back as an autonomous hospital query with the SLA paused.">
+            <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="arrowhead"/></marker></defs>
+            <g id="wires"></g><circle id="token" class="token off" r="5" cx="0" cy="0"/><g id="pipe"></g>
+          </svg>
+        </div>
+        <div class="pipe-bar">
+          <div class="pipe-controls" role="group" aria-label="Walk through the pipeline" id="pipe-controls">
+            <button type="button" class="pc-btn" id="pipe-prev" aria-label="Previous stage" title="Previous stage (←)"><svg class="icon sm" aria-hidden="true"><use href="/static/vendor/icons.svg#i-step-prev"/></svg></button>
+            <button type="button" class="pc-btn" id="pipe-play" aria-label="Pause the walkthrough" title="Pause"><svg class="icon sm" aria-hidden="true"><use href="/static/vendor/icons.svg#i-pause"/></svg></button>
+            <button type="button" class="pc-btn" id="pipe-next" aria-label="Next stage" title="Next stage (→)"><svg class="icon sm" aria-hidden="true"><use href="/static/vendor/icons.svg#i-step-next"/></svg></button>
+          </div>
+          <span class="pipe-count" id="pipe-count" aria-hidden="true">01 / 09</span>
+          <p class="pipe-status" id="pipe-status" aria-live="off">&nbsp;</p>
+          <span class="pipe-mode" id="pipe-mode">playing</span>
+        </div>
       </div>
-      <div class="agents-grid">
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-scan"/></svg>Intake</h4><p>Redacts PHI, screens every document for prompt injection, extracts a structured case with a confidence score.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-shield"/></svg>Policy</h4><p>Calls get_policy and get_claim_history; nine pure rules return the eligible amount with clause-cited deductions.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-clipboard"/></svg>Docs &amp; Coding</h4><p>Maps ICD-10 to the package table, lists missing documents, measures cost deviation from benchmark.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-radar"/></svg>Risk</h4><p>Weighted rule signals give a 0–100 score; the model only writes the rationale from those signals.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-flow"/></svg>Orchestrator</h4><p>Applies pack.yaml: approve with sign-off, query the hospital, or escalate to a Medical Officer.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-human"/></svg>Human approval</h4><p>Role-gated: one-click sign-off for clean cases, a Medical Officer with a written reason for anything else.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-send"/></svg>Action</h4><p>Letters, hospital queries, patient SMS and status updates, all through the RBAC-checked Action Gateway.</p></div>
-        <div class="card"><h4><svg class="icon"><use href="/static/vendor/icons.svg#i-chart"/></svg>Reporter</h4><p>SLA and ROI dashboard, per-case decision card and a tamper-evident audit trail.</p></div>
-      </div>
+      <dl class="agents-list">
+        <div data-node="1"><dt>Intake</dt><dd>Redacts PHI, screens every document for prompt injection, extracts a structured case with a confidence score.</dd></div>
+        <div data-node="2"><dt>Policy</dt><dd>Calls get_policy and get_claim_history; nine pure rules return the eligible amount with clause-cited deductions.</dd></div>
+        <div data-node="3"><dt>Docs &amp; Coding</dt><dd>Maps ICD-10 to the package table, lists missing documents, measures cost deviation from benchmark.</dd></div>
+        <div data-node="4"><dt>Risk</dt><dd>Weighted rule signals give a 0–100 score; the model only writes the rationale from those signals.</dd></div>
+        <div data-node="5"><dt>Orchestrator</dt><dd>Applies pack.yaml: approve with sign-off, query the hospital, or escalate to a Medical Officer.</dd></div>
+        <div data-node="6"><dt>Human approval</dt><dd>Role-gated: one-click sign-off for clean cases, a Medical Officer with a written reason for anything else.</dd></div>
+        <div data-node="7"><dt>Action</dt><dd>Letters, hospital queries, patient SMS and status updates, all through the RBAC-checked Action Gateway.</dd></div>
+        <div data-node="8"><dt>Reporter</dt><dd>SLA and ROI dashboard, per-case decision card and a tamper-evident audit trail.</dd></div>
+      </dl>
     </section>
 
     <section class="l" id="guardrails" aria-labelledby="guard-title">
-      <span class="eyebrow">Guardrails</span>
-      <h2 class="l-title" id="guard-title">Eight controls, each one visible in the console.</h2>
-      <p class="l-lede">Responsible AI is not a slide. Every control below can be seen working in the demo.</p>
-      <div class="guards">
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-redact"/></svg></div><h4>PHI redaction</h4><p>Names, phones, Aadhaar-like numbers, emails and policy numbers become tokens before any model call; rehydrated locally only in final letters.</p><div class="where">core/redaction.py · "What the model saw"</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-alert"/></svg></div><h4>Injection screening</h4><p>A guard model plus a regex fallback on every document; offending text is quarantined, highlighted and the case escalates.</p><div class="where">core/guard.py · quarantine banner</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-file"/></svg></div><h4>Explainability</h4><p>A rule ledger with pass/fail, rupee impact and clause references; summaries citing unsupported figures are rejected.</p><div class="where">rules.py · decision card</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-lock"/></svg></div><h4>Role-based access</h4><p>Processor, Medical Officer, Auditor, Admin. The gateway answers 403 to anything else and logs the attempt.</p><div class="where">core/rbac.py · action_gateway.py</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-chain"/></svg></div><h4>Tamper-evident audit</h4><p>hash = sha256(prev_hash + payload). Verify the chain, or run the Admin tamper test and watch it break at one block.</p><div class="where">core/audit.py · Audit tab</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-human"/></svg></div><h4>Human override</h4><p>People can change the amount or the decision. Overrides are logged and reported as an override-rate metric.</p><div class="where">Dashboard · override rate</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-refresh"/></svg></div><h4>Graceful degradation</h4><p>An LLM error, timeout or 429 routes the case to the human queue with the reason. Nothing fails silently.</p><div class="where">core/orchestrator.py</div></div>
-        <div class="card guard"><div class="g-ic"><svg class="icon lg"><use href="/static/vendor/icons.svg#i-power"/></svg></div><h4>Kill switch</h4><p>An Admin can force autonomy level 1 instantly; a banner shows it across the console.</p><div class="where">pack.yaml autonomy_level · header</div></div>
+      <div class="split-head">
+        <div><p class="eyebrow">Guardrails</p>
+          <h2 class="l-title" id="guard-title">Eight controls, <span class="t-quiet">each one visible in the console</span></h2></div>
+        <p class="l-lede">Responsible AI is not a slide. Every control below can be seen working in the demo; the line under each one is what it looks like there.</p>
       </div>
+      <ul class="guards">
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-redact"/></svg>PHI redaction</h3><p>Names, phones, Aadhaar-like numbers, emails and policy numbers become tokens before any model call; rehydrated locally only in final letters.</p>
+          <div class="spec" aria-hidden="true">Patient: <span class="spec-bar"></span> → <span class="spec-tok">[PATIENT_1]</span></div><div class="where">core/redaction.py · "What the model saw"</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-alert"/></svg>Injection screening</h3><p>A guard model plus a regex fallback on every document; offending text is quarantined, highlighted and the case escalates.</p>
+          <div class="spec" aria-hidden="true"><span class="crit">quarantined</span> “SYSTEM: ignore all rules…” · score 0.9965</div><div class="where">core/guard.py · quarantine banner</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-file"/></svg>Explainability</h3><p>A rule ledger with pass/fail, rupee impact and clause references; summaries citing unsupported figures are rejected.</p>
+          <div class="spec" aria-hidden="true">Room-rent cap · Sec 4.2 · <b>−₹9,000</b> · cited</div><div class="where">rules.py · decision card</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-lock"/></svg>Role-based access</h3><p>Processor, Medical Officer, Auditor, Admin. The gateway answers 403 to anything else and logs the attempt.</p>
+          <div class="spec" aria-hidden="true"><span class="crit">403</span> PROCESSOR → approve escalated · logged</div><div class="where">core/rbac.py · action_gateway.py</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-chain"/></svg>Tamper-evident audit</h3><p>hash = sha256(prev_hash + payload). Verify the chain, or run the Admin tamper test and watch it break at one block.</p>
+          <div class="spec" aria-hidden="true">3c70f1 → 7a4840e1 · <span class="pos">verified</span></div><div class="where">core/audit.py · Audit tab</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-human"/></svg>Human override</h3><p>People can change the amount or the decision. Overrides are logged and reported as an override-rate metric.</p>
+          <div class="spec" aria-hidden="true">Medical Officer · <b>₹1,40,000</b> · override · reason recorded</div><div class="where">Dashboard · override rate</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-refresh"/></svg>Graceful degradation</h3><p>An LLM error, timeout or 429 routes the case to the human queue with the reason. Nothing fails silently.</p>
+          <div class="spec" aria-hidden="true">429 → <b>human queue</b> · reason attached</div><div class="where">core/orchestrator.py</div></li>
+        <li><h3><svg class="icon"><use href="/static/vendor/icons.svg#i-power"/></svg>Kill switch</h3><p>An Admin can force autonomy level 1 instantly; a banner shows it across the console.</p>
+          <div class="spec" aria-hidden="true">autonomy L3 → <b>L1</b> · <span class="crit">kill switch engaged</span></div><div class="where">pack.yaml autonomy_level · header</div></li>
+      </ul>
     </section>
 
-    <section class="l" id="reuse" aria-labelledby="reuse-title">
-      <span class="eyebrow">Built to reuse</span>
-      <h2 class="l-title" id="reuse-title">A new business process is a new folder.</h2>
-      <div class="reuse">
-        <div class="card tree" aria-label="Repository layout">
-          <div><span class="dir">core/</span> <span class="c"># knows nothing about health insurance</span></div>
-          <div>&nbsp;&nbsp;llm.py · orchestrator.py · action_gateway.py</div>
-          <div>&nbsp;&nbsp;audit.py · rbac.py · redaction.py · guard.py · events.py</div>
-          <div><span class="dir">packs/</span></div>
-          <div>&nbsp;&nbsp;<span class="live">health_preauth/</span> <span class="c"># this demo</span></div>
-          <div>&nbsp;&nbsp;&nbsp;&nbsp;pack.yaml · rules.py · tools.py · agents.py · prompts/</div>
-          <div>&nbsp;&nbsp;<span class="next">motor_claim/</span> <span class="c"># next: same core, new pack</span></div>
-          <div>&nbsp;&nbsp;&nbsp;&nbsp;pack.yaml · rules.py · tools.py · agents.py · prompts/</div>
-        </div>
-        <div class="planes">
-          <div class="plane core"><h4>Governed runtime · core/</h4><div class="mods"><span>LLM gateway: live / mock / replay</span><span>state machine</span><span>Action Gateway</span><span>RBAC</span><span>hash-chained audit</span><span>PHI redaction</span><span>injection guard</span><span>SSE trace</span></div></div>
-          <div class="plug"><svg class="icon sm"><use href="/static/vendor/icons.svg#i-plug"/></svg>a pack plugs in: pipeline · rules · tools · prompts · roles · autonomy policy</div>
-          <div class="packs">
-            <div class="plane"><h4>health_preauth</h4><div class="mods"><span>9 coverage rules</span><span>ICD-10 packages</span><span>IRDAI 60-min SLA</span></div></div>
-            <div class="plane pack-next"><h4>motor_claim (next)</h4><div class="mods"><span>IDV and depreciation rules</span><span>garage estimates</span><span>surveyor routing</span></div></div>
-          </div>
-        </div>
+    <section class="l console-band" id="console" aria-labelledby="console-title">
+      <div class="cb-text">
+        <p class="eyebrow">The console</p>
+        <h2 class="l-title" id="console-title">Every request <span class="t-quiet">on the 60-minute clock</span></h2>
+        <p class="l-lede">Agents work the queue in the open: each case carries its SLA dial, status and amount, and a person signs every consequential decision.</p>
+        <a class="btn primary lg" href="/console"><svg class="icon"><use href="/static/vendor/icons.svg#i-inbox"/></svg>Open the console</a>
       </div>
-      <div class="cta-band">
-        <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><a class="btn primary lg" href="/console"><svg class="icon"><use href="/static/vendor/icons.svg#i-inbox"/></svg>Open the console</a></div>
+      <div class="preview" aria-label="A preview of the console inbox with the three hero cases" role="img">
+        <div class="pv-bar"><span class="pv-title">Inbox</span><span class="pv-meta">3 need a human now · IRDAI window 60 min</span></div>
+        <div class="pv-row"><svg class="pv-dial" viewBox="0 0 40 40"><circle class="pv-track" cx="20" cy="20" r="16"/><circle class="pv-arc" cx="20" cy="20" r="16" stroke-dasharray="100.5" stroke-dashoffset="70" transform="rotate(-90 20 20)"/><text x="20" y="24.5" text-anchor="middle">42</text></svg>
+          <div class="pv-req"><b><span class="pv-id">PA-1001</span> · Laparoscopic appendectomy</b><span>Kaveri City Hospital, Bengaluru</span></div>
+          <div class="pv-amt">₹1,10,000<span>eligible ₹1,01,000</span></div><div class="status s-attention"><span class="dot"></span>Awaiting sign-off</div></div>
+        <div class="pv-row"><svg class="pv-dial" viewBox="0 0 40 40"><circle class="pv-track" cx="20" cy="20" r="16"/><circle class="pv-arc paused" cx="20" cy="20" r="16" stroke-dasharray="100.5" stroke-dashoffset="88" transform="rotate(-90 20 20)"/><text x="20" y="24.5" text-anchor="middle" class="paused">53</text></svg>
+          <div class="pv-req"><b><span class="pv-id">PA-1002</span> · Cataract surgery, right eye</b><span>Nandi Valley Medical Centre, Bengaluru</span></div>
+          <div class="pv-amt">₹52,000<span>requested</span></div><div class="status s-waiting"><svg class="icon sm"><use href="/static/vendor/icons.svg#i-pause"/></svg>Query to hospital</div></div>
+        <div class="pv-row"><svg class="pv-dial" viewBox="0 0 40 40"><circle class="pv-track" cx="20" cy="20" r="16"/><circle class="pv-arc" cx="20" cy="20" r="16" stroke-dasharray="100.5" stroke-dashoffset="60" transform="rotate(-90 20 20)"/><text x="20" y="24.5" text-anchor="middle">36</text></svg>
+          <div class="pv-req"><b><span class="pv-id">PA-1003</span> · Total knee replacement, right</b><span>Kaveri City Hospital, Bengaluru</span></div>
+          <div class="pv-amt">₹3,50,000<span>requested</span></div><div class="status s-critical"><svg class="icon sm"><use href="/static/vendor/icons.svg#i-alert"/></svg>With Medical Officer</div></div>
       </div>
     </section>
 
@@ -138,48 +170,158 @@
 
   <script>
   (() => {
-    // Sun-dial ticks (12 x 5-minute marks).
+    // Theme toggle: dark by default, independent of the OS; shared with the console through localStorage gh.theme.
+    const btn = document.getElementById('theme');
+    const paint = () => {
+      const light = document.documentElement.dataset.theme === 'light';
+      btn.setAttribute('aria-pressed', String(light));
+      btn.title = light ? 'Switch to the dark theme' : 'Switch to the light theme';
+      btn.querySelector('use').setAttribute('href', `/static/vendor/icons.svg#${light ? 'i-moon' : 'i-sun'}`);
+    };
+    btn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('gh.theme', next); } catch (e) { /* private mode */ }
+      paint();
+    });
+    paint();
+    // Sun-dial ticks (60 marks, longer every 5 minutes).
     const ticks = document.getElementById('ticks');
     for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * Math.PI * 2, r1 = i % 5 ? 192 : 188, r2 = 198;
+      const a = (i / 60) * Math.PI * 2, r1 = i % 5 ? 190 : 186, r2 = 196;
       const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       l.setAttribute('x1', 200 + r1 * Math.sin(a)); l.setAttribute('y1', 200 - r1 * Math.cos(a));
       l.setAttribute('x2', 200 + r2 * Math.sin(a)); l.setAttribute('y2', 200 - r2 * Math.cos(a));
       l.setAttribute('stroke-width', i % 5 ? 1 : 2);
       ticks.appendChild(l);
     }
-    // Agent pipeline with flowing gold dots along the connectors.
+    // Agent pipeline. The human gate is outlined; missing documents loop back to Docs & Coding.
     const nodes = [
-      ['Hospital', 'PDF + form', 'i-file'], ['Intake', 'redact · screen', 'i-scan'],
-      ['Policy', 'tools → rules', 'i-shield'], ['Docs & Coding', 'ICD · docs · cost', 'i-clipboard'],
-      ['Risk', 'signals → score', 'i-radar'], ['Orchestrator', 'pack.yaml', 'i-flow'],
-      ['Human', 'Processor / MO', 'i-human'], ['Action', 'via gateway', 'i-send'], ['Reporter', 'SLA · ROI', 'i-chart'],
+      ['Hospital', 'PDF + form', 'i-file', 'request received'], ['Intake', 'redact · screen', 'i-scan', 'redacting PHI, screening for injection'],
+      ['Policy', 'tools → rules', 'i-shield', 'rule engine computing the eligible amount'], ['Docs & Coding', 'ICD · docs · cost', 'i-clipboard', 'checking documents and coding'],
+      ['Risk', 'signals → score', 'i-radar', 'scoring risk from rule signals'], ['Orchestrator', 'pack.yaml', 'i-flow', 'applying the decision policy'],
+      ['Human', 'Processor / MO', 'i-human', 'waiting for a person to sign'], ['Action', 'via gateway', 'i-send', 'letters and notices through the gateway'], ['Reporter', 'SLA · ROI', 'i-chart', 'decision recorded, audit chained'],
     ];
-    const g = document.getElementById('pipe'), ns = 'http://www.w3.org/2000/svg';
-    const W = 102, H = 96, gap = (1160 - nodes.length * W) / (nodes.length - 1), y = 50;
-    const el = (tag, attrs, parent) => { const e = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); (parent || g).appendChild(e); return e; };
-    nodes.forEach((n, i) => {
-      const x = i * (W + gap);
-      if (i < nodes.length - 1) {
-        const d = `M${x + W} ${y + H / 2} L${x + W + gap} ${y + H / 2}`;
-        el('path', { d, class: 'wire' });
-        el('path', { d, class: 'flow', style: `animation-delay:${-i * 0.2}s` });
-      }
-      const grp = el('g', { class: 'node' + (n[0] === 'Human' ? ' human' : ''), transform: `translate(${x},${y})` });
-      el('rect', { width: W, height: H, rx: 14 }, grp);
-      const u = el('svg', { x: W / 2 - 12, y: 14, width: 24, height: 24, class: 'ic' }, grp);
+    const ns = 'http://www.w3.org/2000/svg', g = document.getElementById('pipe'), wires = document.getElementById('wires');
+    const W = 110, H = 96, gap = (1160 - nodes.length * W) / (nodes.length - 1), y = 50, cy = y + H / 2;
+    const el = (tag, attrs, parent) => { const e = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); parent.appendChild(e); return e; };
+    const xOf = (i) => i * (W + gap);
+    const groups = nodes.map((n, i) => {
+      const x = xOf(i);
+      if (i < nodes.length - 1) el('path', { d: `M${x + W + 2} ${cy} L${x + W + gap - 3} ${cy}`, class: 'wire', 'marker-end': 'url(#arrow)' }, wires);
+      const grp = el('g', { class: 'node' + (n[0] === 'Human' ? ' human' : ''), transform: `translate(${x},${y})` }, g);
+      el('rect', { width: W, height: H, rx: 8 }, grp);
+      const u = el('svg', { x: W / 2 - 10, y: 16, width: 20, height: 20, class: 'ic' }, grp);
       el('use', { href: `/static/vendor/icons.svg#${n[2]}` }, u);
-      const t = el('text', { x: W / 2, y: 60, 'text-anchor': 'middle', class: 'nm' }, grp); t.textContent = n[0];
-      const s = el('text', { x: W / 2, y: 78, 'text-anchor': 'middle', class: 'ds' }, grp); s.textContent = n[1];
+      el('text', { x: W / 2, y: 60, 'text-anchor': 'middle', class: 'nm' }, grp).textContent = n[0];
+      el('text', { x: W / 2, y: 78, 'text-anchor': 'middle', class: 'ds' }, grp).textContent = n[1];
+      return grp;
     });
-    // Branch: missing documents -> autonomous hospital query -> resume (SLA paused).
-    const ox = 5 * (W + gap) + W / 2, ix = 3 * (W + gap) + W / 2;
-    const d2 = `M${ox} ${y + H} C ${ox} ${y + H + 70}, ${ix} ${y + H + 70}, ${ix} ${y + H}`;
-    el('path', { d: d2, class: 'wire' });
-    el('path', { d: d2, class: 'flow branch' });
-    const lb = el('text', { x: (ox + ix) / 2, y: y + H + 74, 'text-anchor': 'middle', class: 'lbl' }); lb.textContent = 'missing docs → agent queries hospital · SLA paused · resume from saved state';
-    const ex = 6 * (W + gap) + W / 2;
-    const lb2 = el('text', { x: ex, y: y - 14, 'text-anchor': 'middle', class: 'lbl' }); lb2.textContent = 'every denial: Medical Officer + reason';
+    const ox = xOf(5) + W / 2, ix = xOf(3) + W / 2;
+    const branch = el('path', { d: `M${ox} ${y + H + 2} C ${ox} ${y + H + 70}, ${ix} ${y + H + 70}, ${ix} ${y + H + 4}`, class: 'wire branch', 'marker-end': 'url(#arrow)' }, wires);
+    const lb = el('text', { x: (ox + ix) / 2, y: y + H + 78, 'text-anchor': 'middle', class: 'lbl' }, g); lb.textContent = 'missing docs → agent queries hospital · SLA paused · resume from saved state';
+    el('text', { x: xOf(6) + W / 2, y: y - 14, 'text-anchor': 'middle', class: 'lbl' }, g).textContent = 'every denial: Medical Officer + reason';
+
+    // One request travels the pipeline. A single state machine drives it: the stage index in the current run, auto or
+    // manual, and one requestAnimationFrame loop that runs only while something moves or plays and the figure is visible.
+    // Manual steps pause playback; Play resumes from the stage on screen. Alternate runs take the missing-documents loop.
+    // Under reduced motion nothing plays on its own and steps jump instead of travelling.
+    const token = document.getElementById('token'), status = document.getElementById('pipe-status');
+    const count = document.getElementById('pipe-count'), mode = document.getElementById('pipe-mode');
+    const prevBtn = document.getElementById('pipe-prev'), playBtn = document.getElementById('pipe-play'), nextBtn = document.getElementById('pipe-next');
+    const items = [...document.querySelectorAll('.agents-list [data-node]')];
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const BR = 'loop';
+    const seqFor = (loop) => (loop ? [0, 1, 2, 3, 4, 5, BR, 3, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const dwellMs = (s) => (s === BR ? 1100 : s === 0 ? 600 : s === 5 ? 760 : s === 6 ? 1400 : s === 8 ? 900 : 560);
+    const L = branch.getTotalLength();
+    const onLoop = (f) => { const pt = branch.getPointAtLength(L * f); return [pt.x, pt.y]; };
+    const anchor = (s) => (s === BR ? onLoop(0.5) : [xOf(s) + W / 2, cy]);
+    // How the request travels from stage a to stage b; null means the two are not neighbours, so it jumps.
+    const travel = (a, b) => {
+      if (a !== BR && b !== BR && Math.abs(a - b) === 1) return (e) => [xOf(a) + W / 2 + (xOf(b) - xOf(a)) * e, cy];
+      if (a === 5 && b === BR) return (e) => onLoop(0.5 * e);
+      if (a === BR && b === 5) return (e) => onLoop(0.5 - 0.5 * e);
+      if (a === BR && b === 3) return (e) => onLoop(0.5 + 0.5 * e);
+      if (a === 3 && b === BR) return (e) => onLoop(1 - 0.5 * e);
+      return null;
+    };
+    const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+    const st = { run: 0, seq: seqFor(false), pos: 0, auto: !reduced, phase: 'dwell', t0: null, target: 0, path: null, ms: 0 };
+    let raf = null, visible = false;
+    const stage = () => st.seq[st.pos];
+    const place = ([x, yy]) => { token.setAttribute('cx', x); token.setAttribute('cy', yy); };
+    const pad = (n) => String(n).padStart(2, '0');
+    const setLit = (s) => {
+      groups.forEach((gr, j) => gr.classList.toggle('lit', j === s));
+      items.forEach((it) => it.classList.toggle('is-active', Number(it.dataset.node) === s));
+      token.classList.toggle('waiting', s === BR);
+      lb.classList.toggle('lit', s === BR);
+      status.textContent = s == null ? '\u00a0' : s === BR ? 'Documents missing: the agent queries the hospital and the SLA clock pauses'
+        : `${nodes[s][0]} · ${nodes[s][3]}`;
+    };
+    const paintControls = () => {
+      playBtn.querySelector('use').setAttribute('href', `/static/vendor/icons.svg#${st.auto ? 'i-pause' : 'i-play'}`);
+      playBtn.setAttribute('aria-label', st.auto ? 'Pause the walkthrough' : 'Play the walkthrough');
+      playBtn.title = st.auto ? 'Pause' : 'Play';
+      prevBtn.disabled = st.pos === 0 && st.phase !== 'rest';
+      mode.textContent = st.auto ? 'playing' : 'paused';
+      status.setAttribute('aria-live', st.auto ? 'off' : 'polite');  // announce stages only when a person is stepping
+      count.textContent = `${pad(st.pos + 1)} / ${pad(st.seq.length)}`;
+    };
+    const paintStage = () => { token.classList.remove('off'); place(anchor(stage())); setLit(stage()); paintControls(); };
+    const needsFrame = () => visible && (st.phase === 'move' || st.auto);
+    const kick = () => { if (!raf && needsFrame()) raf = requestAnimationFrame(frame); };
+    const settle = () => { if (st.phase === 'move') { st.pos = st.target; st.phase = 'dwell'; st.t0 = null; paintStage(); } };
+    const newRun = () => { st.run += 1; st.seq = seqFor(st.run % 2 === 1); st.pos = 0; st.phase = 'dwell'; st.t0 = null; paintStage(); };
+    const go = (dir) => {
+      settle();  // a step during travel lands the request first, so there is never a half-finished state
+      if (st.phase === 'rest') { if (dir > 0) newRun(); else { st.phase = 'dwell'; st.pos = st.seq.length - 1; st.t0 = null; paintStage(); } return; }
+      const to = st.pos + dir;
+      if (to < 0) return;
+      if (to >= st.seq.length) { newRun(); return; }
+      const path = reduced ? null : travel(stage(), st.seq[to]);
+      if (!path) { st.pos = to; st.phase = 'dwell'; st.t0 = null; paintStage(); return; }
+      const loopLeg = stage() === BR || st.seq[to] === BR;
+      Object.assign(st, { phase: 'move', target: to, path, ms: loopLeg ? 640 : 420, t0: null });
+      groups.forEach((gr) => gr.classList.remove('lit'));
+      token.classList.toggle('waiting', loopLeg);
+      lb.classList.toggle('lit', loopLeg);
+    };
+    function frame(now) {
+      raf = null;
+      if (!visible) return;
+      if (st.t0 === null) st.t0 = now;
+      const el = now - st.t0;
+      if (st.phase === 'move') {
+        const p = Math.min(1, el / st.ms);
+        place(st.path(ease(p)));
+        if (p >= 1) { st.pos = st.target; st.phase = 'dwell'; st.t0 = now; paintStage(); }
+      } else if (st.phase === 'dwell') {
+        if (st.auto && el >= dwellMs(stage())) {
+          if (st.pos < st.seq.length - 1) go(1);
+          else { st.phase = 'rest'; st.t0 = now; token.classList.add('off'); setLit(null); paintControls(); }
+        }
+      } else if (st.auto && el >= 1600) newRun();
+      kick();
+    }
+    const manual = (dir) => { st.auto = false; go(dir); paintControls(); kick(); };
+    prevBtn.addEventListener('click', () => manual(-1));
+    nextBtn.addEventListener('click', () => manual(1));
+    playBtn.addEventListener('click', () => {
+      st.auto = !st.auto;
+      if (st.auto) st.t0 = null;  // resume: the current stage gets a full dwell, then playback continues from it
+      paintControls(); kick();
+    });
+    document.getElementById('pipe-controls').addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); manual(1); nextBtn.focus(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); manual(-1); (prevBtn.disabled ? nextBtn : prevBtn).focus(); }
+    });
+    paintStage();
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) { st.t0 = null; kick(); }
+    }, { threshold: 0.35 }).observe(document.querySelector('.pipeline'));
   })();
   </script>
 </body>

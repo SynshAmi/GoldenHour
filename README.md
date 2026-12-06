@@ -243,28 +243,35 @@ orchestrator resumes from the Docs step using the saved state; it does not start
 ### 4.8 The ops console (`/console`)
 
 **Header:** product mark; tabs Inbox · Case · Dashboard · Audit (with a count of cases needing a human); the LLM mode
-badge (mock / live / replay, dimmed while live updates reconnect); autonomy L1 / L2 / L3; the kill switch; the role
-switcher; presentation mode; the guided-demo button.
+label (Mock / Live / Replay, dimmed while live updates reconnect); autonomy L1 / L2 / L3; the kill switch; the role
+switcher; the light / dark theme toggle; presentation mode; the guided-demo button.
 
 **Inbox**
 * Headline counts, "Process all new" and "Reset demo".
-* An **incoming requests** panel: how the feed works, a countdown to the next request, "Replay the day",
-  "Pause feed", a day-replay progress bar, and a ticker of the latest desk events (arrived, picked up, outcome,
-  approved, blocked 403, admin changes).
+* An **incoming requests** log: a countdown to the next request, "Replay the day", "Pause feed", a day-replay
+  progress bar, and the latest desk events in aligned columns (time, event kind, message: arrived, agents, outcome,
+  approved, blocked 403, admin changes), with a note on how the feed works.
 * Filter chips by status, plus one for feed and replayed cases.
-* One row per case: an **SLA sun-dial** that fills from pale gold to deep amber over 60 minutes, turns coral when
-  breached, violet when paused and teal when decided; the request and hospital; the patient (masked for roles without
-  PHI access); requested, eligible or authorized amount; status, injection, override, live-model and feed chips; the
-  risk score; Process or Open.
+* One row per case: an **SLA sun-dial** (twelve five-minute segments that light from pale gold to deep amber over
+  60 minutes, red when breached with "min over", blue when paused, green when decided); the request, hospital and
+  source ("live feed") as secondary metadata; the patient (masked for roles without PHI access); requested, eligible
+  or authorized amount; status with injection, override and live-model markers; the risk score with a small meter;
+  Process or Open. Rows that need someone carry a status rail (escalated, query, awaiting sign-off, agents working),
+  and the last case you opened stays marked.
 
 **Case view**
-* A header with breadcrumb, hero tag, patient, hospital, tokenised policy number, product, status and a large
-  sun-dial with the minutes left or taken.
+* A header with breadcrumb, hero tag, patient, hospital, tokenised policy number, product, status and the large
+  **minute dial**: 60 ticks, one per minute of the IRDAI window, lit in the gold ramp as minutes pass, with the minute
+  in progress as the hand.
 * A **quarantine banner** when an injection was caught, quoting the offending sentence.
-* **Live agent trace:** six agent cards that light up as events stream in. The active agent pulses and completed
-  agents get a check. Each step is a mono line with tool, latency, tokens and the model role ("fast model",
-  "reasoning model", "guard model", or "simulated").
-* **Decision card:** the outcome and amount; the model's summary, with a "grounded in rule results" chip or
+* **Live agent trace:** an execution ledger of the six agents (01–06), filling in as events stream. Each agent has a
+  header band with a state-coloured edge: name and time spent, then a state badge (pending, running, done, flagged,
+  blocked, failed, waiting on hospital) and the one-line result ("eligible ₹1,01,000", "risk 5 · low", "4 messages
+  sent"). Every event is a ledger row: a state mark, the step, the tool, model role and tokens, and the output; tool
+  calls show their recorded arguments and the fields the tool returned. Blocked, failed and waiting rows are tinted.
+  After a hospital upload the resumed run is marked inside each agent.
+* **Decision card:** the outcome and amount, with a facts line (rules checked, deductions, failed rules, risk,
+  confidence, missing documents, injection); the model's summary, marked "grounded in rule results" or
   "unsupported figure rejected"; "why a human must decide"; a **waterfall** from requested through each deduction
   to payable; and a **rule ledger** with pass / deduct / fail chips, ₹ impact, clause references and "cited" tags.
 * **Sign-off panel**, aware of the role and the autonomy level: one-click approval, or the manual form; Medical
@@ -278,36 +285,47 @@ switcher; presentation mode; the guided-demo button.
   and extracted fields.
 
 **Dashboard**
-* Count-up KPIs: median turnaround, % within the 60-minute SLA, cases processed, human override rate, processor hours
-  saved.
+* One lead figure (median turnaround against the 60-minute rule) and a strip of four figures, each with what it
+  compares against: % within the 60-minute SLA, cases processed, human override rate, processor hours saved.
 * **Last 24 hours, hour by hour:** requests per IST hour, split into solved within 60 min, solved after 60 min and
   still open, with the median turnaround per hour and the 60-minute line. "Replay the day" starts here too.
-* Turnaround per decided case against the 60-minute line, and the decision split donut.
-* Tiles: hospital queries sent by the agent, prompt injections quarantined, unauthorized actions blocked (403), and
-  policy deductions identified and cited (₹).
+* Turnaround per decided case against the 60-minute line, and the decision split as one stacked bar with a ranked
+  list.
+* Governance: hospital queries sent by the agent, prompt injections quarantined, unauthorized actions blocked (403), and
+  policy deductions identified and cited (₹), each with a one-line meaning.
 * **AI-to-ROI:** projected processor hours and rupees saved per year, with the assumptions next to the number.
 
 **Audit**
-* The chain drawn as linked blocks with short hashes, colour-coded for human actions and blocked attempts.
-* **Verify chain** animates checks down the chain. The Admin-only **Tamper test** edits one stored row directly in
-  SQLite so that verification visibly fails at that block; **Restore** puts it back. A pill offers to refresh when new
-  events arrive.
+* A chronological ledger, newest first, joined by a chain: every entry is a readable sentence ("Medical Officer
+  denied PA-2007", "Processor approve blocked (403) on PA-1003") with its time, entry number, actor and
+  `previous → hash`. Human decisions (■), blocked attempts (◆), agent steps (▪) and system events (□) are told apart
+  by marker shape, colour and weight, and every event stays visible. Pointing at an entry highlights the link it
+  stores: its previous-hash fragment and the matching hash of the entry below.
+* **Verify chain** ticks every entry in chain order. The Admin-only **Tamper test** edits one stored row directly in
+  SQLite so that verification visibly fails at that entry (the chain turns positive link by link, snaps at the
+  "hash mismatch" entry and hangs dashed for the later "unverified" ones); **Restore**
+  puts it back. A button offers to refresh when new events arrive.
 
 **Everywhere**
-* **Smooth updates:** your own changes (tab, role, filter, document view, presentation mode) cross-fade with the View
+* **Smooth updates:** your own changes (tab, role, filter, document view, theme, presentation mode) cross-fade with the View
   Transitions API. Live updates patch the page in place: keyed rows, appended trace lines and charts updated without
   redrawing. Entrance animations play only on first paint or when a case's status changes. Refreshes are throttled, so
   screens keep moving smoothly during a replay.
-* **Presentation mode:** a paper theme with larger type for projectors.
+* **Themes:** independent dark (warm graphite, the default) and light themes, remembered per browser. Gold is used
+  only for time: the sun-dials, the 60-minute line and the brand mark. Documents and letters stay on paper in both.
+* **Presentation mode:** larger type and stronger dividers for projectors, in either theme.
 * **Designed states:** empty, loading (skeletons) and error states.
-* **Accessibility:** WCAG AA contrast, body text ≥ 14 px, `prefers-reduced-motion` respected, keyboard-reachable rows,
-  ARIA live regions for the ticker and toasts. No horizontal scroll at phone width.
+* **Accessibility:** WCAG AA contrast in both themes, body text ≥ 14 px, every state shown with a word and an icon
+  (not colour alone), `prefers-reduced-motion` respected, one real link per inbox row, tabs marked with
+  `aria-current`, a throttled status region for live announcements. No horizontal scroll from 360 px up.
 
 ### 4.9 Landing page (`/`)
 
-The hero ("Discharge in minutes, not hours."), the problem strip with sourced statistics, an animated pipeline of the
-agents with gold dots flowing along the connectors, a grid of the eight guardrails, a `core/` + `packs/` diagram showing
-how a second domain plugs in, and calls to action that open the console. The footer states "Synthetic
+The hero ("Discharge in minutes, not hours") with the 60-minute dial and the three hero-case outcomes; the problem
+strip with sourced statistics and a to-scale 48-hour timeline; the agent pipeline, with one request travelling it
+(including the human gate and the missing-documents loop) and compact controls to pause, play and step through it
+stage by stage for a walkthrough; the eight guardrails, each with a line showing what it
+produces in the console; and a preview of the console inbox with calls to action. The footer states "Synthetic
 data only. Not a clinical decision tool." and the builder credit.
 
 ## 5. Governance and responsibility
@@ -424,7 +442,7 @@ The figures are planning assumptions for a synthetic desk, not measurements from
   cases and the guided demo replay with zero misses); `live` runs on any OpenAI-compatible endpoint.
 * **Resilient by design:** per-role token buckets, `retry-after` backoff, a SQLite response cache, schema validation
   with one retry, a local tool fallback for malformed tool calls, and graceful degradation to the human queue.
-* **Tested:** 87 automated tests run offline (`LLM_MODE=mock pytest -q`), from pure rules to HTTP end-to-end flows
+* **Tested:** 96 automated tests run offline (`LLM_MODE=mock pytest -q`), from pure rules to HTTP end-to-end flows
   for A, B and C, plus `scripts/smoke_http.py` against a running server and headless-browser screenshots.
 * **Operable:** `/api/health` (case count, mode, feed state), `/api/meta` (mode, which live settings are missing,
   whether a key is set, never the key), a live desk event stream, and a demo reset.
@@ -463,7 +481,7 @@ The figures are planning assumptions for a synthetic desk, not measurements from
 | Documents | `pypdf` for PDF text (case C's note is a PDF with white 1 pt text); `reportlab` only to regenerate sample PDFs |
 | Config | `python-dotenv` (`.env`), `PyYAML` (`pack.yaml`) |
 | Frontend | Plain HTML, hand-written CSS with design tokens, vanilla JS; Chart.js vendored; no build step |
-| Design | Instrument Serif (display), Inter (UI), JetBrains Mono (data), vendored as woff2; midnight-ink surfaces with a gold accent; paper theme for documents and presentation mode |
+| Design | Archivo (interface; its expanded italic is the identity for the wordmark, "minutes" and the clock) and Geist Mono (IDs, hashes, timings, tool calls), vendored as variable woff2; independent dark and light themes; gold reserved for the clock; paper for documents. The design system is `DESIGN.md` |
 | Tests | pytest (+ httpx via FastAPI's TestClient); Playwright for screenshots |
 | Deploy | Dockerfile (non-root, `$PORT`), Render Blueprint |
 
@@ -525,7 +543,7 @@ flowchart LR
 ```bash
 pip install -r requirements.txt
 cp .env.example .env            # LLM_MODE=mock by default: no network needed
-LLM_MODE=mock pytest -q         # 87 tests, offline
+LLM_MODE=mock pytest -q         # 96 tests, offline
 python run.py                   # http://127.0.0.1:8000  (or: uvicorn app.main:app)
 ```
 
@@ -615,7 +633,7 @@ All requests carry the demo role in the `X-Role` header; responses are masked fo
 | GET | `/api/outbox` | outbound messages (masked by role) |
 | GET | `/api/audit` | latest audit blocks (`?case_id=`, `?limit=`) |
 | POST | `/api/audit/verify`, `/api/audit/tamper`, `/api/audit/restore` | verify the chain; tamper and restore are Admin only |
-| GET | `/api/dashboard` | KPIs, last 24 hours by hour, turnaround series, decision split, tiles, ROI |
+| GET | `/api/dashboard` | KPIs, last 24 hours by hour, turnaround series, decision split, governance counts, ROI |
 | POST | `/api/admin/autonomy`, `/api/admin/kill-switch` | Admin only; level 3 reports the waiting cases it auto-executed |
 | POST | `/api/demo/reset` | reload the synthetic desk (and replay the last 24 hours) |
 | GET/POST | `/api/feed` | feed status; pause or resume (`{enabled}`, not Auditor) |
@@ -626,7 +644,7 @@ All requests carry the demo role in the `X-Role` header; responses are masked fo
 
 ## 13. Testing and verification
 
-`LLM_MODE=mock pytest -q` runs 87 tests with no network:
+`LLM_MODE=mock pytest -q` runs 96 tests with no network:
 
 | File | Covers |
 |---|---|
@@ -640,6 +658,7 @@ All requests carry the demo role in the `X-Role` header; responses are masked fo
 | `test_feed.py` | generator, arrive-as-New and pickup, live-model share and hourly cap, simulated timing, simulated desk, retention, desk stream, feed RBAC |
 | `test_day.py` | business clock, a full simulated day, replay-clock SLA, hour-by-hour dashboard, day API, live-mode settings |
 | `test_packaging.py` | the pack's data files are committed |
+| `test_ui_static.py` | the frontend's selector contract for the guided demo and screenshots, the `DESIGN.md` hard constraints (no pills, uppercase labels, glows or third font), Plex-only fonts, independent theme and presentation mode, pages and assets served |
 
 Beyond unit tests:
 * `scripts/smoke_http.py` checks hero cases A, B, C and the audit chain against a running server, in any mode.
@@ -680,7 +699,7 @@ Rupees are formatted with Indian grouping (₹1,10,000). No real patients, hospi
 
 More: `docs/screenshots/case-b-query.png` (autonomous hospital query, SLA paused), `case-a-full.png` (outbox letter,
 email, SMS), `case-c-full.png`, `case-c-model.png` ("What the model saw"), `landing-full.png`, `presentation.png`
-(paper theme for projectors).
+(presentation mode for projectors).
 
 ## 16. Limitations and roadmap
 
